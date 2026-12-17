@@ -8,7 +8,7 @@ import { controlSocketPath, controlSocketRoot, remoteHelperArgv, sshBaseArgv } f
 import { FileOperationStreamStore, ResyncRequiredError } from '../src/operation-stream-store.js'
 import { normalizeSlurmState, parsePbsJson, parseSlurmAccounting, pbsObserveArgv, slurmObserveArgv } from '../src/scheduler.js'
 import { runValidationChecks } from '../src/validation.js'
-import { DshAuthFlow } from '../src/auth-flow.js'
+import { DshAuthFlow, TERMINAL_HELPER_BLOCKED_MESSAGE, type TerminalStartupProbe } from '../src/auth-flow.js'
 
 describe('scheduler evidence', () => {
   it('retains Slurm raw states and child handles', () => {
@@ -42,14 +42,50 @@ describe('operation streams', () => {
 })
 
 describe('protected authentication', () => {
-  function terminalFixture(readiness: () => Promise<boolean> = async () => false) {
+  function terminalFixture(readiness: () => Promise<boolean> = async () => false, startupProbe: TerminalStartupProbe | null = null) {
     const output = new EventEmitter()
     let resolveDone = (): void => {}
     const done = new Promise<void>(resolve => { resolveDone = resolve })
     const writes: string[] = []
-    const terminal = { output, done, write: async (value: string) => { writes.push(value) }, terminate: async () => { resolveDone() } }
-    return { output, resolveDone, writes, terminal, flow: new DshAuthFlow({ spawnTerminal: async () => terminal } as never, readiness) }
+    const terminate = vi.fn(async () => { resolveDone() })
+    const terminal = { pid: 4242, output, done, write: async (value: string) => { writes.push(value) }, terminate }
+    return { output, resolveDone, writes, terminal, terminate, flow: new DshAuthFlow({ spawnTerminal: async () => terminal } as never, readiness, undefined, startupProbe, 50) }
   }
+  const request = { ownerPrincipalId: 'owner', machineId: 'machine', connectionIdentityDigest: 'digest', argv: ['ssh', 'cluster'], cwd: '/tmp', expiresInMs: 30_000 }
+  const settle = async (ms: number) => { await new Promise(resolve => setTimeout(resolve, ms)) }
+
+  it('fails with the cause when the terminal never starts OpenSSH instead of waiting for a prompt', async () => {
+    const probe = vi.fn(async () => 'blocked' as const)
+    const { flow, terminate } = terminalFixture(undefined, probe)
+    const view = await flow.create(request)
+    expect(flow.describe(view.flowId, 'owner').state).toBe('interactive')
+    await settle(120)
+    expect(probe).toHaveBeenCalledWith(4242)
+    expect(flow.describe(view.flowId, 'owner')).toMatchObject({ state: 'failed', failure: TERMINAL_HELPER_BLOCKED_MESSAGE })
+    expect(terminate).toHaveBeenCalled()
+  })
+
+  it('keeps waiting for a slow host once OpenSSH has started', async () => {
+    const probe = vi.fn(async () => 'started' as const)
+    const { flow } = terminalFixture(undefined, probe)
+    const view = await flow.create(request)
+    await settle(120)
+    expect(probe).toHaveBeenCalledOnce()
+    expect(flow.describe(view.flowId, 'owner').state).toBe('interactive')
+    expect(flow.describe(view.flowId, 'owner').failure).toBeUndefined()
+    await flow.cancel(view.flowId, 'owner')
+  })
+
+  it('does not probe a terminal that already printed its prompt', async () => {
+    const probe = vi.fn(async () => 'blocked' as const)
+    const { flow, output } = terminalFixture(undefined, probe)
+    const view = await flow.create(request)
+    output.emit('data', 'Verification code: ')
+    await settle(120)
+    expect(probe).not.toHaveBeenCalled()
+    expect(flow.describe(view.flowId, 'owner').state).toBe('interactive')
+    await flow.cancel(view.flowId, 'owner')
+  })
 
   it('replays the rolling SSH terminal tail to every owner reattachment without retaining input', async () => {
     const { flow, output, writes } = terminalFixture()

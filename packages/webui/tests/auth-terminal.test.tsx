@@ -12,11 +12,11 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function makeClient(auth: AuthTerminalClient, status: 'pending' | 'ready' | 'failed' | 'cancelled' | 'expired' = 'pending'): SlopRemoteClient {
+function makeClient(auth: AuthTerminalClient, status: 'pending' | 'ready' | 'failed' | 'cancelled' | 'expired' = 'pending', message?: string): SlopRemoteClient {
   return {
     auth,
     call: vi.fn(async (method: string) => {
-      if (method === 'slop.authFlow.status') return { ok: true as const, value: { state: status, resumed: status === 'ready' } }
+      if (method === 'slop.authFlow.status') return { ok: true as const, value: { state: status, resumed: status === 'ready', ...(message === undefined ? {} : { message }) } }
       if (method === 'slop.authFlow.cancel') return { ok: true as const, value: { cancelled: true as const } }
       return { ok: false as const, error: { code: 'FAILED', message: `Unexpected call: ${method}`, retryable: false } }
     }),
@@ -24,6 +24,16 @@ function makeClient(auth: AuthTerminalClient, status: 'pending' | 'ready' | 'fai
 }
 
 describe('protected SSH terminal', () => {
+  it('shows the Host reason when the terminal could not start OpenSSH', async () => {
+    vi.useFakeTimers()
+    const reason = 'macOS blocked the protected terminal before OpenSSH could start.'
+    const client = makeClient({ open: (_flowId, _onOutput, onState) => { onState?.('attached'); return { send: vi.fn(), close: vi.fn() } } }, 'failed', reason)
+    render(<AuthTerminal client={client} authFlowId="auth-flow-blocked" carrierFlowId="carrier-flow-blocked" embedded onClose={() => {}} onReady={async () => {}} />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
+    expect(screen.getByText(reason)).toBeDefined()
+    expect(screen.queryByText(/Waiting for OpenSSH/)).toBeNull()
+  })
+
   it('renders the host prompt and enables protected response only after attachment', () => {
     const send = vi.fn()
     const client = makeClient({

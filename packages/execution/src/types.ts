@@ -84,6 +84,8 @@ export interface AuthFlowSeam {
   begin(request: AuthFlowRequest): Promise<Readonly<{ flowId: string; expiresAt: string }>>
   status(flowId: string, principalId: PrincipalId): Promise<Readonly<{
     state: 'pending' | 'ready' | 'failed' | 'cancelled' | 'expired'
+    /** Host-side reason for a failure the owner can act on. */
+    message?: string
   }>>
   cancel(flowId: string, principalId: PrincipalId): Promise<void>
 }

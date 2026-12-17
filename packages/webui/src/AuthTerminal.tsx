@@ -23,8 +23,8 @@ function emptyTerminalMessage(carrierState: CarrierState, flowState: FlowState, 
     : 'Protected terminal attached. Waiting for OpenSSH to print the host prompt…'
 }
 
-function terminalNotice(carrierState: CarrierState, flowState: FlowState, promptDelayed: boolean, pollError: string | undefined): { tone: 'warning' | 'danger'; text: string } | undefined {
-  if (flowState === 'failed') return { tone: 'danger', text: 'SSH rejected or closed this sign-in. Cancel it, then start sign-in again.' }
+function terminalNotice(carrierState: CarrierState, flowState: FlowState, promptDelayed: boolean, pollError: string | undefined, failure?: string): { tone: 'warning' | 'danger'; text: string } | undefined {
+  if (flowState === 'failed') return { tone: 'danger', text: failure ?? 'SSH rejected or closed this sign-in. Cancel it, then start sign-in again.' }
   if (flowState === 'expired') return { tone: 'warning', text: 'This protected sign-in expired. Cancel it, then start a new sign-in.' }
   if (flowState === 'cancelled') return { tone: 'warning', text: 'This sign-in is no longer active.' }
   if (pollError !== undefined) return { tone: 'danger', text: pollError }
@@ -42,6 +42,7 @@ export function AuthTerminal({ client, authFlowId, carrierFlowId, onClose, onRea
   const [input, setInput] = useState('')
   const [carrierState, setCarrierState] = useState<CarrierState>('connecting')
   const [flowState, setFlowState] = useState<FlowState>('pending')
+  const [failure, setFailure] = useState<string | undefined>()
   const [pollError, setPollError] = useState<string | undefined>()
   const [promptDelayed, setPromptDelayed] = useState(false)
   const [connectionAttempt, setConnectionAttempt] = useState(0)
@@ -60,6 +61,7 @@ export function AuthTerminal({ client, authFlowId, carrierFlowId, onClose, onRea
     let terminal: { send(text: string): void; close(): void } | undefined
     setCarrierState('connecting')
     setFlowState('pending')
+    setFailure(undefined)
     setPollError(undefined)
     setPromptDelayed(false)
     setOutput('')
@@ -113,6 +115,7 @@ export function AuthTerminal({ client, authFlowId, carrierFlowId, onClose, onRea
       }
       setPollError(undefined)
       setFlowState(result.value.state)
+      setFailure(result.value.state === 'failed' ? result.value.message : undefined)
       if (result.value.state === 'ready') {
         terminal?.close()
         terminalRef.current = undefined
@@ -156,7 +159,7 @@ export function AuthTerminal({ client, authFlowId, carrierFlowId, onClose, onRea
     onClose()
   }
   const reconnect = (): void => { setConnectionAttempt(value => value + 1) }
-  const notice = terminalNotice(carrierState, flowState, promptDelayed, pollError)
+  const notice = terminalNotice(carrierState, flowState, promptDelayed, pollError, failure)
   const reconnectable = flowState === 'pending' && (carrierState === 'closed' || carrierState === 'error' || promptDelayed)
   const canRespond = flowState === 'pending' && carrierState === 'attached' && input.length > 0
   if (flowState === 'ready' && retainCompletion) {

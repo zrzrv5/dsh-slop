@@ -2,7 +2,13 @@
 
 ## Unreleased
 
-Targets DeepSeek Harness **0.2.2-rc.5** exactly and requires Node.js 24.9 or later for the standalone CLI. All DSH package pins move together. Queue reads its delivery receipts and Chat presets through the new projection handles, and the Goal policy is unchanged under upstream's step-admitted tools. See [upstream](UPSTREAM.md).
+Targets DeepSeek Harness **0.3.0-rc.3** exactly and follows its Node.js floor (24.22.3 or a later 24.x, or 26.13.1 or later). All DSH package pins move together, with Cordis 4.2.1 and React 19. See [upstream](UPSTREAM.md).
+
+**SSH sign-in no longer waits forever when macOS blocks the terminal.** A Host started by launchd from an external or removable volume can be held by macOS before OpenSSH starts, so the sign-in panel stayed on "Waiting for OpenSSH to print the host prompt…" until it expired. On macOS the Host now checks a silent sign-in terminal after five seconds; if OpenSSH never started, the sign-in fails at once and the panel says why and what to change. Verification-code prompts also offer one-time-code autofill.
+
+**Queue checks cannot reach computer use.** DSH 0.3 enables computer use by default and attaches `cua_run_code` to every Agent, past the Queue worker's tool restriction. Queue query workers now run on their own native tool root that declares only their observation tool and the structured result.
+
+DSH 0.3 authenticates WebSocket upgrades before SLOP's own nonce and origin checks, so an event or sign-in socket without the browser's session cookie is refused.
 
 The standalone profile no longer adds Worktrees itself. Turn on **Change requests & worktrees** on the Plugins page to create worktree Sessions; Knowledge and Queue still use the original project.
 

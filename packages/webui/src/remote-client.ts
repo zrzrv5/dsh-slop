@@ -52,6 +52,8 @@ export interface AuthFlowStartResponse {
 export interface AuthFlowStatusResponse {
   readonly state: 'pending' | 'ready' | 'failed' | 'cancelled' | 'expired'
   readonly resumed: boolean
+  /** Host-side reason for a failure the owner can act on. */
+  readonly message?: string
 }
 
 export interface TransferProgressResponse {

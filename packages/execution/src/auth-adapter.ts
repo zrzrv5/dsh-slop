@@ -24,8 +24,11 @@ export class DshAuthFlowAdapter implements AuthFlowSeam {
     return { flowId: view.flowId, expiresAt: view.expiresAt }
   }
 
-  status(flowId: string, principalId: string): Promise<Readonly<{ state: AuthStatusState }>> {
-    return Promise.resolve().then(() => ({ state: statusState(this.flow.describe(flowId, principalId).state) }))
+  status(flowId: string, principalId: string): Promise<Readonly<{ state: AuthStatusState; message?: string }>> {
+    return Promise.resolve().then(() => {
+      const view = this.flow.describe(flowId, principalId)
+      return { state: statusState(view.state), ...(view.failure === undefined ? {} : { message: view.failure }) }
+    })
   }
 
   async cancel(flowId: string, principalId: string): Promise<void> {

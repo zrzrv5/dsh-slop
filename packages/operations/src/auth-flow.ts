@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { isAbsolute } from 'node:path'
 import type { SubprocessRuntime, SubprocessTerminalHandle } from '@deepseek-ai/dsh-subprocess'
@@ -20,9 +21,35 @@ export interface AuthFlowView {
   connectionIdentityDigest: string
   state: AuthFlowState
   expiresAt: string
+  /** Why the flow failed, when the Host can tell the owner something more useful than "failed". */
+  failure?: string
 }
 
 const MAX_REPLAY_BYTES = 65_536
+/** Silence after which a terminal that never started its program is reported instead of awaited. */
+const STARTUP_CHECK_MS = 5_000
+
+/**
+ * macOS may hold a background (launchd) Host's newly spawned helper inside
+ * process startup, before it can exec the command: for example while the
+ * node-pty helper sits on an external volume this Host may not access. The
+ * PTY then stays silent until the flow expires, so name the cause instead.
+ */
+export const TERMINAL_HELPER_BLOCKED_MESSAGE = 'macOS blocked the protected terminal before OpenSSH could start. '
+  + 'The DSH runtime is probably on an external or removable volume that the background Host may not access: '
+  + 'move the runtime to the internal disk, or allow the Host\'s node binary under System Settings > Privacy & Security > Full Disk Access, then restart DSH.'
+
+/** Whether a terminal process is still the PTY helper, i.e. never started its command. */
+export type TerminalStartupProbe = (pid: number) => Promise<'started' | 'blocked' | 'unknown'>
+
+/** macOS probe: node-pty's `spawn-helper` replaces itself with the command once it starts. */
+export const darwinTerminalStartupProbe: TerminalStartupProbe = pid => new Promise(resolve => {
+  execFile('/bin/ps', ['-o', 'comm=', '-p', String(pid)], { timeout: 2_000 }, (error, stdout) => {
+    if (error !== null) { resolve('unknown'); return }
+    const command = stdout.trim()
+    resolve(command === '' ? 'unknown' : /(?:^|\/)spawn-helper$/u.test(command) ? 'blocked' : 'started')
+  })
+})
 const TERMINAL_TOMBSTONE_GRACE_MS = 60_000
 
 interface OutputReplay {
@@ -70,7 +97,14 @@ export class DshAuthFlow {
   private readonly flows = new Map<string, LiveAuthFlow>()
   private readonly tombstones = new Map<string, AuthFlowTombstone>()
 
-  constructor(private readonly subprocess: SubprocessRuntime, private readonly readinessCheck: (request: AuthFlowRequest) => Promise<boolean>, private readonly prepareCommand?: (argv: readonly string[]) => Promise<readonly string[]>) {}
+  constructor(
+    private readonly subprocess: SubprocessRuntime,
+    private readonly readinessCheck: (request: AuthFlowRequest) => Promise<boolean>,
+    private readonly prepareCommand?: (argv: readonly string[]) => Promise<readonly string[]>,
+    /** Startup check for the spawned terminal; `null` disables it. */
+    private readonly startupProbe: TerminalStartupProbe | null = process.platform === 'darwin' ? darwinTerminalStartupProbe : null,
+    private readonly startupCheckMs = STARTUP_CHECK_MS,
+  ) {}
 
   async create(request: AuthFlowRequest): Promise<AuthFlowView> {
     if (this.closed) throw new Error('Machine authentication is closed')
@@ -85,7 +119,22 @@ export class DshAuthFlow {
     const expiry = setTimeout(() => { void this.finish(flowId, 'expired') }, request.expiresInMs)
     const live: LiveAuthFlow = { view: { ...view, state: 'interactive' }, ownerPrincipalId: request.ownerPrincipalId, terminal, listeners: new Set(), replay: { tail: new Uint8Array() }, expiry }
     this.flows.set(flowId, live)
+    let silent = true
+    if (this.startupProbe !== null) {
+      const probe = this.startupProbe
+      const startup = setTimeout(() => {
+        if (!silent || this.flows.get(flowId) !== live) return
+        void probe(terminal.pid).then(async result => {
+          if (result !== 'blocked' || !silent || this.flows.get(flowId) !== live) return
+          live.view = { ...live.view, failure: TERMINAL_HELPER_BLOCKED_MESSAGE }
+          await this.finish(flowId, 'failed')
+        }, () => undefined)
+      }, this.startupCheckMs)
+      startup.unref?.()
+      void terminal.done.finally(() => { clearTimeout(startup) })
+    }
     terminal.output.on('data', (chunk: Buffer | string) => {
+      silent = false
       const bytes = appendReplay(live.replay, typeof chunk === 'string' ? Buffer.from(chunk) : new Uint8Array(chunk))
       for (const listener of live.listeners) listener(bytes)
     })

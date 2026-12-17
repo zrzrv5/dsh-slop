@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
 import { asPrincipalId, canonicalSha256, machineIdSchema } from '@dsh-slop/core'
-import { DshAuthFlow } from '@dsh-slop/operations'
+import { DshAuthFlow, TERMINAL_HELPER_BLOCKED_MESSAGE } from '@dsh-slop/operations'
 import { DshAuthFlowAdapter, type AuthFlowRequest, type SshConnectionProfile } from '../src/index.ts'
 
 const MACHINE = machineIdSchema.parse('018f0000-0000-7000-8000-0000000000a1')
@@ -22,16 +22,24 @@ function request(): AuthFlowRequest {
   return { ownerPrincipalId: OWNER, profile, identityDigest: canonicalSha256({ alias: profile.alias }), bootstrapArgv: ['ssh', 'cluster'], cwd: '/tmp', env: {} }
 }
 
-function terminalFixture(readiness: () => Promise<boolean> = async () => false) {
+function terminalFixture(readiness: () => Promise<boolean> = async () => false, blocked = false) {
   const output = new EventEmitter()
   let resolveDone = (): void => {}
   const done = new Promise<void>(resolve => { resolveDone = resolve })
-  const terminal = { output, done, write: async () => {}, terminate: async () => { resolveDone() } }
-  const flow = new DshAuthFlow({ spawnTerminal: async () => terminal } as never, readiness)
+  const terminal = { pid: 4242, output, done, write: async () => {}, terminate: async () => { resolveDone() } }
+  const flow = new DshAuthFlow({ spawnTerminal: async () => terminal } as never, readiness, undefined, blocked ? async () => 'blocked' : null, 20)
   return { adapter: new DshAuthFlowAdapter(flow), flow, output, resolveDone }
 }
 
 describe('DshAuthFlowAdapter', () => {
+  it('reports why a terminal that never started OpenSSH failed', async () => {
+    const fixture = terminalFixture(undefined, true)
+    const created = await fixture.adapter.begin(request())
+    await vi.waitFor(async () => {
+      await expect(fixture.adapter.status(created.flowId, OWNER)).resolves.toEqual({ state: 'failed', message: TERMINAL_HELPER_BLOCKED_MESSAGE })
+    })
+  })
+
   it('acknowledges the exact lifecycle before replaying buffered PTY bytes', async () => {
     const fixture = terminalFixture()
     const created = await fixture.adapter.begin(request())

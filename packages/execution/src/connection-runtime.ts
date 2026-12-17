@@ -76,6 +76,8 @@ export interface AuthenticationStartResult {
 export interface AuthenticationStatusResult {
   readonly state: 'pending' | 'ready' | 'failed' | 'cancelled' | 'expired'
   readonly resumed: boolean
+  /** Host-side reason for a failure the owner can act on. */
+  readonly message?: string
 }
 
 interface MaterializedTarget {
@@ -242,7 +244,7 @@ export class MachineConnectionRuntime {
     }
 
     const status = await this.authFlows.status(binding.carrierFlowId, LOCAL_OWNER_PRINCIPAL_ID)
-    if (status.state !== 'ready') return { state: status.state, resumed: false }
+    if (status.state !== 'ready') return { state: status.state, resumed: false, ...(status.message === undefined ? {} : { message: status.message }) }
     const challenge = this.requireChallenge(binding.challengeId)
     const target = this.loadTarget(binding.machineId)
     const result = await this.attemptConnection(target, challenge.generation, signal)
