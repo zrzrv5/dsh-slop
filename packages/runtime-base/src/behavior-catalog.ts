@@ -99,8 +99,8 @@ export const BEHAVIOR_TRAITS: readonly BehaviorTrait[] = [
       {
         id: 'when-new',
         label: 'Test when new or changed',
-        description: 'Test first when the command, script or workflow is new to this project or has changed; reuse proven ones directly.',
-        text: 'Before real runs: test first when the command, script or workflow is new to this project or has changed; when it has already run successfully in this form, reuse it without a test.',
+        description: 'Test new parts of the execution path without a separate queue wait. Run proven paths directly.',
+        text: 'Before real runs: test only what is new in the execution path — the environment, launcher, scheduler directives or an input script that has not yet run successfully in this project. New parameters, structures, folders or task counts on a proven path are not new; submit those directly. Test in the cheapest way that exercises the new part, without waiting in a queue: a syntax or dry-run check, or a few steps on the login node or an existing allocation when the site allows it. Never make real work wait on a separately queued test. If the new part can only be exercised through the scheduler, submit the real work now and let its first task serve as the test, or chain the rest behind a short first job with a scheduler dependency. Say in one sentence what the test covers; if you skip it, do not mention it.',
       },
       {
         id: 'direct',

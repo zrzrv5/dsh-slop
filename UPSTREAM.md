@@ -3,18 +3,24 @@
 ## Current pin
 
 - Repository: `https://github.com/deepseek-ai/deepseek-harness.git`
-- Release: `dsh-v0.2.1-rc.5`
-- Commit: `b830ec950faba0a46dda564be3e2d854afed94f1`
-- Verified: 2026-11-03
+- Release: `dsh-v0.2.2-rc.5`
+- Commit: `9c2670d3bce5275e0d1610272958121af87787bb`
+- Verified: 2026-11-20
 
-The tag was verified against GitHub and the published npm packages. Session format remains V4. rc.4 (`504a01a957`) and rc.5 add 13 commits over rc.3: `dsh-client-ui-conversation` View-tab tooltips, `dsh-mcp-client`/`dsh-mcp-resources` and `dsh-llm-deepseek-account` diagnostics moved off ACP stdout, and a `conversation.chat.reasoning.body` owner that now passes `rawText` beside display `text`. SLOP fills no reasoning slot, so no source change was needed.
+The tag was verified against GitHub and the published npm packages. Compared with `0.2.2-rc.1`, upstream adds multi-level subagents, updates its worktree review UI, and changes the default search routing. Queue passes worker inputs directly to the managed activation call and aligns Zod with the upstream projection schema dependency (4.6.6).
 
 ## Changes adopted
 
-- rc.3 and rc.5 need no source changes beyond the rc.1 adaptation below; the subagent, tool-restriction and web-startup contracts SLOP uses are unchanged from rc.1.
+- 0.2.2-rc.1 (2,623 commits over rc.5) moves to Cordis 4.1.0, Loader/Include 1.1.0 and Schemastery 3.19.0, and requires Node.js 24.9 or later. Session format is unchanged.
+- Session projection registration resolves to a handle. Queue awaits its receipt projection in `apply()` and reads it through that handle; Chat presets are read through `agentPresets.presetForSession()` instead of the deprecated registry `stateOf()`. The Agent's scope does not inject the preset registry, so Queue reads it with `ctx.get('agentPresets')`.
+- Tool execution moved into executor plugins (`dsh-tool-executor-native`, `dsh-tool-executor-ptc`), and tool declarations come from step admission instead of `system-prompt/assemble`. SLOP only edits prompt sections in that waterfall, and the Goal policy's scoped restriction and execution guard still apply to native calls and the generated PTC SDK. Client code imports PTC dispatch event types from `dsh-tool-executor-ptc/client`.
+- Upstream merged Worktrees into **Change requests & worktrees** and warns that also inserting `worktree`/`tool-worktree` rows makes duplicate, read-only controls. The standalone profile no longer inserts them; users enable that switch on the Plugins page. The launcher smoke still mounts the worktree service to check that Knowledge and Queue keep the original project.
+- The composer gains a `sending` phase while the Host accepts a message. SLOP's Setup and Machine-connect actions already treat any phase other than `plain` as busy.
+- Version-scoped `packageExtensions` follow upstream's development versions (katex 0.18.7, shiki 4.4.3, zustand 4.5.7) and add the primitives' new undeclared imports `@deepseek-ai/dsh-util-code-language` and `micromark-util-decode-string`.
+- DSH's PTC SSH protocol 3 does not affect Machine, which uses its own OpenSSH/ssh2 transport and `--stdio-json-v1` helper.
 - Replace `webRuntime` with public `webStartup.trustedHosts`; consume named JSONL persistence exports.
 - Queue fallback uses managed `startActivation` with caller delivery and dedicated restricted presets. Queue owns cancellation after publication and releases the exact activation. The child's own `structured_output` registration stays outside the preset's tool restriction.
-- Standalone composition adds upstream Worktrees and Plugin Market, and leaves directory-picker selection to upstream's automatic provider.
+- Standalone composition adds upstream Plugin Market and leaves directory-picker selection to upstream's automatic provider.
 - Optional persistent PTC memory is supplied as an explicit patch; per-call execution remains the default.
 - Plugin archives name components by paths anchored beside the bundle patch. Bare names install live on Linux, but on Windows they resolve to native real paths that can miss the profile layer, so the components' own `@deepseek-ai/cordis` imports fail. The archive declares exact `engines.dsh` compatibility.
 

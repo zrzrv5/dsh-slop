@@ -52,10 +52,10 @@ export async function apply(ctx: Context, config: QueueConfig): Promise<void> {
     'Use purpose "continue" only when the user already asked for the step that follows the job; use "monitor" otherwise. Queue holds only tracked work, so an empty result does not show that no other jobs exist. For questions about submitted jobs or their status, load queue-tracking.',
     'Track only the job you submitted. When it is a controller (DPDispatcher, DP-GEN, a workflow manager or a driver script) that submits, retries or resubmits its own child jobs, track the controller alone and do not register those children unless the user asks to track them. Inspect children with the scheduler only to answer a status question or diagnose a failure.',
   ].join('\n') })
-  ctx.effect(() => registerQueueDeliveryProjection(ctx))
+  const deliveryProjection = await registerQueueDeliveryProjection(ctx)
   await registerQueueWorkerPresets(ctx)
   let warnedPartial = false
-  const runtime = new DshQueueRuntime(ctx, { fallbackAgentOptions: () => fallbackAgentOptions(config, () => {
+  const runtime = new DshQueueRuntime(ctx, { deliveryState: session => deliveryProjection.stateOf(session), fallbackAgentOptions: () => fallbackAgentOptions(config, () => {
     if (!warnedPartial) { warnedPartial = true; ctx.logger.warn('Queue fallback model needs both a provider and a model; using the Chat\'s route.') }
   }) })
   const service = new QueueService({ store: new SqliteQueueStore(resolve(config.dataRoot, 'queue', 'queue.sqlite')), probe: new DshQueueProbe(new DshQueueCommandRunner(ctx, () => ctx.get('slopMachineExecution'), home)), queryWorker: runtime, chatDelivery: runtime })

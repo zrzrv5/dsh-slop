@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { ToolCallBlock } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import { ChatJobs, observationAge } from '../src/ChatJobs.tsx'
@@ -72,10 +72,13 @@ describe('Chat status and shell', () => {
     expect(screen.getByRole('button', { name: /Saved Machine 6/ })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /^\+\d+$/ })).toBeNull()
     const chip = chips[0]; if (!chip) throw new Error('fixture')
-    fireEvent.mouseEnter(chip)
+    // Upstream tooltips open only for a hover-capable mouse pointer.
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(any-hover: hover)', media: query, addEventListener() {}, removeEventListener() {} }))
+    onTestFinished(() => { vi.unstubAllGlobals() })
+    fireEvent.pointerEnter(chip, { pointerType: 'mouse' })
     expect(await screen.findByRole('tooltip')).toHaveProperty('textContent', expect.stringContaining('researcher@atlas.example.edu'))
     expect(submit).not.toHaveBeenCalled()
-    fireEvent.mouseLeave(chip)
+    fireEvent.pointerLeave(chip, { pointerType: 'mouse' })
     fireEvent.click(chip)
     const connect = screen.queryByRole('button', { name: 'Connect in this Chat' })
     if (connect) fireEvent.click(connect)

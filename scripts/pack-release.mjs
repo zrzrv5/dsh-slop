@@ -91,7 +91,7 @@ try {
     resolveDeployedPackage(bundleEntry, `@dsh-slop/${component}/locale/en.json`)
   }
   const webRuntime = resolveDeployedPackage(rootManifest, '@dsh-slop/web-runtime/cordis.patch.yml')
-  for (const name of ['experimental-worktree', 'experimental-tool-worktree', 'plugin-market', 'client-ui-plugin-market']) {
+  for (const name of ['plugin-market', 'client-ui-plugin-market']) {
     resolveDeployedPackage(webRuntime, `@deepseek-ai/dsh-${name}`)
   }
   resolveDeployedPackage(rootManifest, '@dsh-slop/web-runtime/ptc-memory.patch.yml')

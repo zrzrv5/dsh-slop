@@ -1,6 +1,6 @@
 # Standalone runtime and external configuration
 
-`packages/` is the reusable product. `pnpm dev` loads DSH base, Web App, the SLOP capability bundle and the upstream Worktree and Plugin Market additions. Model providers, account state, proxy services and machine-specific deployment are configured outside this repository.
+`packages/` is the reusable product. `pnpm dev` loads DSH base, Web App, the SLOP capability bundle and the upstream Plugin Market addition. Model providers, account state, proxy services and machine-specific deployment are configured outside this repository.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -57,7 +57,7 @@ The `slop-runtime` entry owns the Agent behavior preferences: seven volatile tra
 | | `triage` (default) | Spend a bounded effort on the cause; fix small local problems, report deep or unclear ones. |
 | | `resolve` | Keep working until fixed or clearly impossible, returning to the original request after each fix. |
 | Before real runs (`verification`) | `always` | Dry-run or test before every real run when possible. |
-| | `when-new` (default) | Test first when the command or workflow is new or changed; reuse proven ones directly. |
+| | `when-new` (default) | Test new parts of the execution path without a separate queue wait. Submit real work directly on proven paths. |
 | | `direct` | Start the real job when inputs and workflow are known good; test when asked or when a wrong run is expensive. |
 | Checking (`checking`) | `lean` | Trust what was already read or run; gather only the context needed; verify once at the end and stop. |
 | | `proportionate` (default) | Re-verify when something may have changed or a wrong result is costly; otherwise move on. |
@@ -104,7 +104,7 @@ The upstream V3 converter refuses some early V0 subagent records containing desc
 
 ## Native Worktrees and optional PTC memory
 
-Standalone profiles include the upstream worktree service and tool. Worktree creation starts from a resolved local commit (HEAD by default), retains the source checkout and does not copy dirty files. The Session's effective execution directory changes, while its immutable original project remains the Knowledge Workspace and Queue ownership anchor. Permission roots do not expand automatically. Installed SLOP plugins leave these upstream capability choices to their Host.
+Worktrees are an upstream choice: enable **Change requests & worktrees** on the Plugins page. Standalone profiles do not insert the worktree rows themselves, because duplicate rows make the upstream switch read-only. Worktree creation starts from a resolved local commit (HEAD by default), retains the source checkout and does not copy dirty files. The Session's effective execution directory changes, while its immutable original project remains the Knowledge Workspace and Queue ownership anchor. Permission roots do not expand automatically. Installed SLOP plugins leave these upstream capability choices to their Host.
 
 Per-call PTC remains the default. To enable owner-scoped in-memory execution explicitly:
 

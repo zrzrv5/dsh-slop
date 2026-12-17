@@ -19,7 +19,7 @@ function target(sessionId = 'session-zns'): ReturnType<typeof queueSessionTarget
 function agent(sessionId = 'session-zns', cwd = '/work/project', agentPreset = 'standard') {
   return {
     id: sessionId,
-    ctx: { sessionProjections: { stateOf: () => agentPreset } },
+    ctx: { get: (name: string) => name === 'agentPresets' ? { presetForSession: () => agentPreset } : undefined },
     session: {
       id: sessionId,
       header: { cwd, agentPreset },
@@ -81,7 +81,7 @@ describe('DSH Queue runtime', () => {
     await new DshQueueRuntime(ctx).query(request({ parent: legacy, items: [] }))
     expect(mount).toHaveBeenCalledWith(expect.anything(), 'ptc')
     expect(legacy.agentPreset).toBe('code')
-    expect(start).toHaveBeenCalledWith(expect.objectContaining({ provider: 'spawn', delivery: 'caller', request: expect.objectContaining({ parent }) }))
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ provider: 'spawn', delivery: 'caller', parent }))
   })
 
   it('delivers a passive update to a migrated ptc Chat from an old code target', async () => {
@@ -103,7 +103,7 @@ describe('DSH Queue runtime', () => {
     const session = host.sessions.create(undefined, { meta: { cwd: '/work/project', agentPreset: 'standard' } })
     const idle = {
       id: String(session.id),
-      ctx: { sessionProjections: { stateOf: () => 'standard' } },
+      ctx: { get: (name: string) => name === 'agentPresets' ? { presetForSession: () => 'standard' } : undefined },
       session,
       followup: vi.fn(),
       inject: vi.fn(),
@@ -197,12 +197,10 @@ describe('DSH Queue runtime', () => {
     expect(result).toMatchObject({ observations: [{ queueItemId: 'queue-1', state: 'running' }] })
     expect(start).toHaveBeenCalledWith(expect.objectContaining({
       provider: 'spawn', delivery: 'caller',
-      request: expect.objectContaining({
       cwd: '/work/project', parent,
       prompt: [{ type: 'text', text: expect.stringContaining('Check Slurm job 1234') }],
       agentPreset: 'slop-queue-query-machine',
       outputSchema: expect.objectContaining({ type: 'object' }),
-      }),
     }))
     expect(dispose).toHaveBeenCalledTimes(1)
   })
@@ -245,7 +243,7 @@ describe('DSH Queue runtime', () => {
   })
 
   it('cold-activates only the target Chat and uses followup for wake or durable append for passive notify', async () => {
-    const { agent: targetAgent } = await nativeAgentFixture('/work/project')
+    const { agent: targetAgent, deliveryState } = await nativeAgentFixture('/work/project')
     let release!: () => void
     const held = targetAgent.runMaintenance(() => new Promise<void>(resolve => { release = resolve }))
     await Promise.resolve()
@@ -262,7 +260,7 @@ describe('DSH Queue runtime', () => {
       sessions: { flush: vi.fn(async () => true) },
       sessionController: { create },
     } as unknown as Context
-    const runtime = new DshQueueRuntime(ctx)
+    const runtime = new DshQueueRuntime(ctx, { deliveryState })
     const trigger = deliveryTriggerSchema.parse({
       triggerKey: 'queue-1:2:completed',
       queueItemId: 'queue-1',

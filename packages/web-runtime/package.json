@@ -20,10 +20,8 @@
     }
   },
   "dependencies": {
-    "@deepseek-ai/dsh-experimental-worktree": "0.2.1-rc.5",
-    "@deepseek-ai/dsh-experimental-tool-worktree": "0.2.1-rc.5",
-    "@deepseek-ai/dsh-plugin-market": "0.2.1-rc.5",
-    "@deepseek-ai/dsh-client-ui-plugin-market": "0.2.1-rc.5"
+    "@deepseek-ai/dsh-plugin-market": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-plugin-market": "0.2.2-rc.5"
   },
-  "description": "Native Worktrees and plugin discovery for standalone DSH-SLOP."
+  "description": "Plugin discovery and optional PTC memory for standalone DSH-SLOP."
 }

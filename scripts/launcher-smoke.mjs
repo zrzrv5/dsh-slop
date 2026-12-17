@@ -32,6 +32,9 @@ export function apply(ctx) {
     { id: 'ptc-runtime', config: { executionMode: 'persistent-in-memory' } },
     { id: 'sandbox-policy', config: { mode: 'danger-full-access' } },
     { id: 'approval', config: { policy: 'never' } },
+    // Worktrees are a user choice ("Change requests & worktrees"); mount the
+    // service here to prove Knowledge and Queue keep the original project.
+    { insert: [{ id: 'worktree', name: '@deepseek-ai/dsh-experimental-worktree' }] },
     { insert: [{ id: 'fixture-inventory', name: pathToFileURL(fixture).href }] },
   ]))
   {
@@ -86,7 +89,7 @@ export function apply(ctx) {
         const entry = inventory.entries.find(entry => entry.moduleName === `@dsh-slop/${name}`)
         assert(entry?.enabled && entry.fiberPhase === 'active', `${composition}: ${name} must activate: ${JSON.stringify(entry)}`)
       }
-      for (const moduleName of ['@deepseek-ai/dsh-experimental-worktree', '@deepseek-ai/dsh-experimental-tool-worktree', '@deepseek-ai/dsh-plugin-market']) {
+      for (const moduleName of ['@deepseek-ai/dsh-experimental-worktree', '@deepseek-ai/dsh-plugin-market']) {
         assert(inventory.entries.some(entry => entry.moduleName === moduleName && entry.fiberPhase === 'active'), `${composition}: ${moduleName} must activate`)
       }
       if (composition === 'core') {

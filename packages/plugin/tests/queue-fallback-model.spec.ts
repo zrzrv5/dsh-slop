@@ -8,7 +8,7 @@ import { Config, fallbackAgentOptions, type QueueConfig } from '../src/queue-ent
 import { DshQueueRuntime } from '../src/queue-runtime.ts'
 
 const target = queueSessionTargetSchema.parse({ sessionId: 'session-zns', cwd: '/work/project', agentPreset: 'standard' })
-const parent = { id: 'session-zns', ctx: { sessionProjections: { stateOf: () => 'standard' } }, session: { id: 'session-zns', header: { cwd: '/work/project', agentPreset: 'standard' } } } as unknown as Agent
+const parent = { id: 'session-zns', ctx: { get: (name: string) => name === 'agentPresets' ? { presetForSession: () => 'standard' } : undefined }, session: { id: 'session-zns', header: { cwd: '/work/project', agentPreset: 'standard' } } } as unknown as Agent
 
 const request: QueueQueryRequest = {
   batchId: 'batch-1',
@@ -20,7 +20,7 @@ const request: QueueQueryRequest = {
 }
 
 /** Run one fallback check and return the request that reached `subagents.startActivation`. */
-async function startRequest(reader?: () => AgentOptions | undefined): Promise<SubagentActivationSpec['request']> {
+async function startRequest(reader?: () => AgentOptions | undefined): Promise<SubagentActivationSpec> {
   const dispose = vi.fn(async () => {})
   const start = vi.fn(async (_spec: SubagentActivationSpec) => ({ result: Promise.resolve({ stopReason: 'completed', structured: { observations: [] } }), dispose }))
   const ctx = { agents: { get: () => parent }, subagents: { startActivation: start } } as unknown as Context
@@ -30,8 +30,8 @@ async function startRequest(reader?: () => AgentOptions | undefined): Promise<Su
   if (spec === undefined) throw new Error('Expected a worker activation')
   expect(spec.provider).toBe('spawn')
   expect(spec.delivery).toBe('caller')
-  expect(spec.request.agentPreset).toBe('slop-queue-query-machine')
-  return spec.request
+  expect(spec.agentPreset).toBe('slop-queue-query-machine')
+  return spec
 }
 
 const volatile = (value: string) => ({ get: () => value })

@@ -9,6 +9,8 @@ import { SessionStore } from '@deepseek-ai/dsh-session'
 import { SessionProjectionRegistry } from '@deepseek-ai/dsh-session-projection'
 import { SystemPrompt, renderPrompt } from '@deepseek-ai/dsh-system-prompt'
 import { defineTool, ToolRuntime } from '@deepseek-ai/dsh-tools'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import { PtcExecutor } from '@deepseek-ai/dsh-tool-executor-ptc'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { registerGoalPolicy } from '@dsh-slop/runtime-base/goal-policy'
 import { registerSlopPromptBlock } from '@dsh-slop/runtime-base/prompt-block'
@@ -21,6 +23,7 @@ async function fixture() {
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(ToolRuntime)
+  await ctx.plugin(NativeToolExecutor)
   await ctx.plugin(CommandRuntime)
   await ctx.plugin(GoalService)
   await ctx.plugin(goalCommand)
@@ -57,10 +60,13 @@ async function fixture() {
   const scope = createScope(ctx, agent)
   const unregister = ctx.agents.register(agent)
   let callNumber = 0
-  const call = (name: string) => ctx.tools.execute({
-    callId: ToolCallId(`goal-policy-${++callNumber}`), name, arguments: {},
-    agent, signal: new AbortController().signal,
-  })
+  const call = async (name: string) => {
+    const batch = await ctx.tools.execute({
+      calls: [{ type: 'tool-call', id: ToolCallId(`goal-policy-${++callNumber}`), name, arguments: '{}' }],
+      agent, signal: new AbortController().signal,
+    })
+    return batch.results[0]!.result
+  }
   const command = (line: string) => ctx.commands.execute(agent, line, [], new AbortController().signal)
   return { ctx, agent, scope, create, call, command, unregister }
 }
@@ -104,11 +110,13 @@ describe('explicit Goal opt-in', () => {
     const f = await fixture()
     // Prompt generation needs the language only; this test executes no code.
     f.ctx.provide('ptcRuntime', { language: 'typescript' })
-    f.scope.ctx.get('tools')?.presentAs('ptc')
     onTestFinished(registerGoalPolicy(f.ctx))
-    const assembly = await f.ctx.systemPrompt.assemble({ scope: f.agent, agent: f.agent })
-    const sdk = assembly.sections.find(section => section.name === 'tools:sdk')?.text
-    expect(assembly.tools.map(tool => tool.name)).toEqual(['run_code'])
+    // The PTC executor receives the Agent's visible definitions after scoped restrictions.
+    const visible = f.ctx.tools.schemas(f.agent).map(schema => f.ctx.tools.get(schema.name, f.agent)!)
+    const executor = new PtcExecutor(f.ctx)
+    const sdkSection = executor.sections.find(section => section.name === 'tools:sdk')
+    const sdk = typeof sdkSection?.text === 'function' ? sdkSection.text(visible) : sdkSection?.text
+    expect(executor.describe(visible).schemas.map(tool => tool.name)).toEqual(['run_code'])
     expect(sdk).toContain('get_goal')
     expect(sdk).toContain('update_goal')
     expect(sdk).not.toContain('create_goal')

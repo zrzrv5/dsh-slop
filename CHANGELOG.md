@@ -1,5 +1,11 @@
 # Release notes
 
+## Unreleased
+
+Targets DeepSeek Harness **0.2.2-rc.5** exactly and requires Node.js 24.9 or later for the standalone CLI. All DSH package pins move together. Queue reads its delivery receipts and Chat presets through the new projection handles, and the Goal policy is unchanged under upstream's step-admitted tools. See [upstream](UPSTREAM.md).
+
+The standalone profile no longer adds Worktrees itself. Turn on **Change requests & worktrees** on the Plugins page to create worktree Sessions; Knowledge and Queue still use the original project.
+
 ## 0.0.16, public preview
 
 Targets DeepSeek Harness **0.2.1-rc.5** exactly; rc.3 is no longer accepted. All DSH package pins move together and no SLOP source change was required. See [upstream](UPSTREAM.md).

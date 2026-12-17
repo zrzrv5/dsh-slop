@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Standalone Web runtime",
-    "description": "Native Worktrees and plugin discovery for standalone DSH-SLOP."
+    "description": "Plugin discovery and optional PTC memory for standalone DSH-SLOP."
   }
 }

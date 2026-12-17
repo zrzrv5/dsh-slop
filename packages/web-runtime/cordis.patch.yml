@@ -1,10 +1,7 @@
 # Standalone additions use upstream services and their native Plugin settings.
-# The Web App selects its own local or remote directory picker.
+# The Web App selects its own local or remote directory picker. Worktrees come
+# from the upstream "Change requests & worktrees" switch on the Plugins page.
 - insert:
-    - id: worktree
-      name: '@deepseek-ai/dsh-experimental-worktree'
-    - id: tool-worktree
-      name: '@deepseek-ai/dsh-experimental-tool-worktree'
     - id: plugin-market
       name: '@deepseek-ai/dsh-plugin-market'
     - id: ui-plugin-market
