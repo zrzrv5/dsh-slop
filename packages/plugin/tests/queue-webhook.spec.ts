@@ -1,3 +1,5 @@
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { mkdtemp, rm, stat, writeFile, readFile, chmod } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -7,7 +9,7 @@ import { promisify } from 'node:util'
 import { Context } from '@deepseek-ai/cordis'
 import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
 import { ToolRuntime } from '@deepseek-ai/dsh-tools'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { QueueService, SqliteQueueStore, type QueueCallbackEvent } from '@dsh-slop/queue'
 import { QueueWebhook } from '../src/queue-webhook.ts'
@@ -58,12 +60,14 @@ describe('optional Queue webhook ingress',()=>{
   it('adds and removes the optional tool and prompt through the released upstream registries',async()=>{
     const f=await fixture()
     const ctx=new Context()
+    await ctx.plugin(MemorySessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt,{includeHarnessIdentity:false})
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(NativeToolExecutor)
     const dispose=registerQueueWebhookIntegration(ctx,f.webhook)
     cleanup.push(async()=>{dispose();await ctx.fiber.dispose()})
-    expect(ctx.tools.schemas().map(tool=>tool.name)).toContain('slop_queue_prepare')
+    expect(ctx.tools.getAll().map(tool=>tool.name)).toContain('slop_queue_prepare')
     expect((await ctx.systemPrompt.assemble()).sections.some(section=>section.name==='slop:queue-webhook')).toBe(true)
     dispose()
     await f.webhook.close()
@@ -71,7 +75,7 @@ describe('optional Queue webhook ingress',()=>{
     expect((await ctx.systemPrompt.assemble()).sections.some(section=>section.name==='slop:queue-webhook')).toBe(false)
     await f.restart()
     registerQueueWebhookIntegration(ctx,f.webhook)
-    expect(ctx.tools.schemas().filter(tool=>tool.name==='slop_queue_prepare')).toHaveLength(1)
+    expect(ctx.tools.getAll().filter(tool=>tool.name==='slop_queue_prepare')).toHaveLength(1)
   })
   it('authenticates only task events and preserves an early callback across Host restart and registration',async()=>{
     const f=await fixture()

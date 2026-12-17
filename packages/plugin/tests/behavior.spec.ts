@@ -1,7 +1,9 @@
+import { MemorySessionDataService, createLiveSession } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { Context } from '@deepseek-ai/cordis'
 import { AgentRegistry, type Agent } from '@deepseek-ai/dsh-agent'
 import { createScope } from '@deepseek-ai/dsh-scope'
-import { SessionStore } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { SessionProjectionRegistry } from '@deepseek-ai/dsh-session-projection'
 import { SystemPrompt, renderPrompt } from '@deepseek-ai/dsh-system-prompt'
 import { registerBehavior, type BehaviorSelection } from '@dsh-slop/runtime-base/behavior'
@@ -12,15 +14,16 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest'
 async function fixture() {
   const ctx = new Context()
   onTestFinished(async () => { await ctx.fiber.dispose() })
+  await ctx.plugin(MemorySessionDataService)
+  await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt, { includeHarnessIdentity: false })
   await ctx.plugin(SessionStore)
-  // AgentRegistry requires the projection registry since DSH 0.2.2.
-  await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
   ctx.systemPrompt.section({ name: 'slop:queue', order: 515, text: 'Queue rule.' })
   const agents: Agent[] = []
+  let started = 0
   const start = async (): Promise<Agent> => {
-    const session = ctx.sessions.create()
+    const session = await createLiveSession(ctx, { id: SessionId(`behavior-agent-${String(++started)}`) })
     const agent: Agent = {
       id: session.id, session, options: {}, status: 'idle',
       get ctx() { return scope.ctx },

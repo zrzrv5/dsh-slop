@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Button, IconPauseOutlineRegular, IconPlayOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular, Input, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconPauseOutlineRegular, IconPlayOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular, Input, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { duration } from './ChatJobs.tsx'
 import { editJob, readJobs, runJobsAction, type JobAction, type JobEdit, type JobItem, type JobsView } from './chat-queue-client.ts'
 import { useSlopUi } from './context.tsx'
@@ -49,7 +49,7 @@ export function JobsPage({ openChat }: { openChat: (sessionId: string) => void }
   const [message, setMessage] = useState<{ warn: boolean; text: string }>()
   const [now, setNow] = useState(Date.now)
   const generation = useRef(0)
-  const lifetime = useRef<AbortController>()
+  const lifetime = useRef<AbortController | undefined>(undefined)
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)

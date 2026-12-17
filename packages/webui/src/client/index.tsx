@@ -11,8 +11,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
-import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import slopRemote from '@dsh-slop/plugin/remote'
 import { MachineConnectionChatCard, MachineTransferProgressChatCard } from '../ChatPresentationCards.tsx'
 import { MachineInfoCard } from '../MachineInfoCard.tsx'
@@ -47,7 +47,7 @@ export const inject = [
   'uiWorkspace',
 ] as const
 
-type SlotName = keyof import('@deepseek-ai/dsh-client-ui-slots').SlotMap & string
+type SlotName = keyof import('@deepseek-ai/dsh-client-ui-slots/client').SlotMap & string
 
 export function register(ctx: ClientContext, name: SlotName, options: Record<string, unknown>, component: unknown): void {
   ctx.slots.inject(name, () => ctx.slots.register({ name, ...options } as never, component as never))

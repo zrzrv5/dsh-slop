@@ -26,7 +26,7 @@ function messageFrom(error: unknown): string {
 export function KnowledgeDirectoryBrowser({ open, initialPath, listDirectory, onSelect, onClose }: KnowledgeDirectoryBrowserProps): ReactNode {
   const [state, setState] = useState<BrowserState>({ kind: 'closed' })
   const [showHidden, setShowHidden] = useState(false)
-  const activeRequest = useRef<AbortController>()
+  const activeRequest = useRef<AbortController | undefined>(undefined)
 
   const load = useCallback((path?: string): void => {
     activeRequest.current?.abort()

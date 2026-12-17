@@ -13,10 +13,10 @@ import { composeProfileManifest } from './profile-manifest.js'
 import { prepareLegacyKnowledgeSettings } from './legacy-settings.js'
 
 /** Exact upstream release this launcher accepts. */
-export const DSH_VERSION = '0.2.2-rc.5'
+export const DSH_VERSION = '0.3.0-rc.3'
 
 /** Exact upstream source revision used to produce the supported DSH release. */
-export const DSH_UPSTREAM_COMMIT = '9c2670d3bce5275e0d1610272958121af87787bb'
+export const DSH_UPSTREAM_COMMIT = '181d6850adc0aee018af2e4d66def7f42f23e3be'
 
 /** Product version included in diagnostics and backup metadata. */
 export const PRODUCT_VERSION = '0.0.1'

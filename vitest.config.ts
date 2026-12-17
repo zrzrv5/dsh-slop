@@ -1,5 +1,12 @@
 import { defineConfig } from 'vitest/config'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+
+// DSH client packages are dynamic plugins: their built `/client` entry
+// registers with the browser module loader. Node tests run their source.
+const webuiRequire = createRequire(new URL('./packages/webui/package.json', import.meta.url))
+const clientSource = (name: string): string => join(dirname(webuiRequire.resolve(`${name}/package.json`)), 'src/client/index.ts')
 
 export default defineConfig({
   resolve: {
@@ -7,6 +14,7 @@ export default defineConfig({
     // source before the build phase. Keep the public package specifier while
     // resolving it to the authoritative source entry only in Vitest.
     alias: {
+      '@deepseek-ai/dsh-client-ui-primitives/client': clientSource('@deepseek-ai/dsh-client-ui-primitives'),
       '@dsh-slop/core': fileURLToPath(new URL('./packages/core/src/index.ts', import.meta.url)),
       '@dsh-slop/execution': fileURLToPath(new URL('./packages/execution/src/index.ts', import.meta.url)),
       '@dsh-slop/knowledge/settings-bridge': fileURLToPath(new URL('./packages/knowledge/src/settings-bridge.ts', import.meta.url)),

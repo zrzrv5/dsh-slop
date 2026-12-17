@@ -1,6 +1,6 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from './index.tsx'
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 import { SlopUiProvider } from '../context.tsx'
 import '../style.css'
 export const inject = ['slots', 'slopUi', 'uiWorkspace']

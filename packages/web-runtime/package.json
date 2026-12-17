@@ -20,8 +20,8 @@
     }
   },
   "dependencies": {
-    "@deepseek-ai/dsh-plugin-market": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-client-ui-plugin-market": "0.2.2-rc.5"
+    "@deepseek-ai/dsh-plugin-market": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-client-ui-plugin-market": "0.3.0-rc.3"
   },
   "description": "Plugin discovery and optional PTC memory for standalone DSH-SLOP."
 }

@@ -34,10 +34,13 @@ export function registerSlopPromptBlock(ctx: Context): () => void {
       ...(hasGoal ? [GOAL_RULES] : []),
       ...behavior.map(section => section.text),
     ]
-    const block = { name: SLOP_BLOCK_SECTION, text: [HEADER, ...lines, '</dsh-slop>'].join('\n') }
-
     assembly.sections = assembly.sections.filter(section => !section.name.startsWith(SLOP_SECTION_PREFIX) && section.name !== GOAL_SECTION)
     const suffix = assembly.sections.findIndex(section => section.name === PERSONA_SUFFIX_SECTION)
+    // Sections are ordered by `order`; keep the block exactly where it is spliced.
+    const order = suffix < 0
+      ? Math.max(0, ...assembly.sections.map(section => section.order)) + 1
+      : assembly.sections[suffix]!.order - 0.5
+    const block = { name: SLOP_BLOCK_SECTION, order, text: [HEADER, ...lines, '</dsh-slop>'].join('\n') }
     assembly.sections.splice(suffix < 0 ? assembly.sections.length : suffix, 0, block)
     return assembly
   })

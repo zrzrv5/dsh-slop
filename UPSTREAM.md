@@ -3,13 +3,26 @@
 ## Current pin
 
 - Repository: `https://github.com/deepseek-ai/deepseek-harness.git`
-- Release: `dsh-v0.2.2-rc.5`
-- Commit: `9c2670d3bce5275e0d1610272958121af87787bb`
-- Verified: 2026-11-20
+- Release: `dsh-v0.3.0-rc.3`
+- Commit: `181d6850adc0aee018af2e4d66def7f42f23e3be`
+- Verified: 2026-12-16
+
+The 0.3.0-rc.3 tag was cloned at this commit and its published npm packages were installed from the lockfile. Session format is still V4, so no migration is needed.
+
+Earlier pin: `dsh-v0.2.2-rc.5` (`9c2670d3bce5275e0d1610272958121af87787bb`, verified 2026-11-20).
 
 The tag was verified against GitHub and the published npm packages. Compared with `0.2.2-rc.1`, upstream adds multi-level subagents, updates its worktree review UI, and changes the default search routing. Queue passes worker inputs directly to the managed activation call and aligns Zod with the upstream projection schema dependency (4.6.6).
 
 ## Changes adopted
+
+- 0.3.0-rc.3 moves to Cordis 4.2.1, Schemastery 3.20.1, Loader/Include/Group 1.2.1, Timer 1.3.1 and React 19.3, and raises the Node.js floor to `^24.22.3 || >=26.13.1`. Packages removed upstream left the release-age allowlist.
+- Tool executors became root registries (`dsh-tool-registry-native`, `dsh-tool-registry-ptc`); `ctx.tools.schemas()` and `definitions()` are gone in favor of `ctx.tools.getAll()`. Under a PTC root `ctx.tools.get()` sees only `run_code`, so the Goal policy now denies `create_goal` for every Agent instead of only Agents whose root lists it; the scoped deny also filters PTC bindings.
+- A scope's restriction exempts that scope's own registrations. Computer use, on by default, registers `cua_run_code` in each Agent's own scope, so Queue worker presets add `dsh-tool-registry-native` with `allow` (their observation tool plus `structured_output`). The registry is now a runtime dependency of the plugin.
+- `SystemPrompt` injects `sessionProjections`, which injects the new `sessionData` service; tests load a session-data implementation first. `ctx.sessions.create()` is gone; tests use the testkit's `createLiveSession()`. `SessionStore` moved to `dsh-session-store`.
+- Prompt sections require `order`; the SLOP block takes the order just before the persona suffix so assembly keeps it in place.
+- Client UI packages are dynamic plugins whose package root is a Host stub. SLOP imports `/client` entries, which the client build treats as shared externals.
+- `ProfileContext.overlays` became `overlayPaths`.
+- The webserver authenticates upgrade routes by default (`auth: required`). SLOP keeps that default in front of its nonce and origin admission.
 
 - 0.2.2-rc.1 (2,623 commits over rc.5) moves to Cordis 4.1.0, Loader/Include 1.1.0 and Schemastery 3.19.0, and requires Node.js 24.9 or later. Session format is unchanged.
 - Session projection registration resolves to a handle. Queue awaits its receipt projection in `apply()` and reads it through that handle; Chat presets are read through `agentPresets.presetForSession()` instead of the deprecated registry `stateOf()`. The Agent's scope does not inject the preset registry, so Queue reads it with `ctx.get('agentPresets')`.

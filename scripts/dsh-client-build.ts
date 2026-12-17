@@ -6,7 +6,11 @@ import { defineConfig } from 'tsdown'
 export function dshClientBuild(PACKAGE_ID: string, entry: string, outDir = 'lib') {
 const CSS_PREFIX = '\0dsh-slop-css:'
 const CSS_SUFFIX = '.mjs'
-const requested = new Set(['react', 'react/jsx-runtime', '@deepseek-ai/dsh-client-ui-primitives'])
+// DSH's shared module table supplies these; bundling a copy breaks React identity.
+const requested = new Set([
+  'react', 'react/jsx-runtime', 'react-dom', 'react-dom/client',
+  '@deepseek-ai/dsh-client-ui-primitives', '@deepseek-ai/dsh-client-ui-primitives/client',
+])
 
 /**
  * DSH dynamic clients are closure factories, not ordinary browser ESM. This

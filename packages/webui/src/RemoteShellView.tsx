@@ -1,7 +1,7 @@
 import { ChatCard } from './ChatCard.tsx'
 import styles from './ChatStatus.module.css'
 import { useState, type ReactNode } from 'react'
-import { DisclosureRow } from '@deepseek-ai/dsh-client-ui-primitives'
+import { DisclosureRow } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
 import { useSlopUi } from './context.tsx'
 

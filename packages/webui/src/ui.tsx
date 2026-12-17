@@ -1,7 +1,7 @@
 import { createContext, forwardRef, useContext, useEffect, useId, useRef, type ButtonHTMLAttributes, type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Button as NativeButton, Checkbox as NativeCheckbox, Input } from '@deepseek-ai/dsh-client-ui-primitives'
-export { Input } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button as NativeButton, Checkbox as NativeCheckbox, Input } from '@deepseek-ai/dsh-client-ui-primitives/client'
+export { Input } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { RemoteFailure } from './types.ts'
 
 type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6

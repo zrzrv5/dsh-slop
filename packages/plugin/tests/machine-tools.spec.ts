@@ -3,7 +3,7 @@ import {
   validateJsonSchemaValue,
   type ToolDefinition,
 } from '@deepseek-ai/dsh-tools'
-import { jsonSchemaToTs } from '@deepseek-ai/dsh-tool-executor-ptc'
+import { jsonSchemaToTs } from '@deepseek-ai/dsh-tool-registry-ptc'
 import type { SlopApplicationApi } from '@dsh-slop/core'
 import type { MachineService, MachineTransferService } from '@dsh-slop/execution'
 import { describe, expect, it, vi } from 'vitest'

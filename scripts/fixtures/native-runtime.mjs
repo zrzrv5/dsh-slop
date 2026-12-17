@@ -73,7 +73,7 @@ export async function verifyNativeRuntime(ctx, directory) {
   for (const target of ['local', 'machine']) {
     const worker = await ctx.agents.create({ sessionId: `queue-${target}-smoke`, meta: { cwd: repository, agentPreset: `slop-queue-query-${target}` }, setup: async agentCtx => { await ctx.agentPresets.mount(agentCtx, `slop-queue-query-${target}`) } })
     try {
-      assert.deepEqual(ctx.tools.schemas(worker.agent).map(tool => tool.name).sort(), target === 'local' ? ['bash'] : ['slop_machine_shell'])
+      assert.deepEqual(ctx.tools.getAll(worker.agent).map(tool => tool.name).sort(), target === 'local' ? ['bash'] : ['slop_machine_shell'])
     } finally { await worker.dispose() }
   }
 

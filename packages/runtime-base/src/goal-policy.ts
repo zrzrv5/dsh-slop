@@ -11,8 +11,10 @@ const CREATE_GOAL_DENIAL = 'Model-driven Goal creation is disabled; explicit opt
  */
 export function registerGoalPolicy(ctx: Context): () => void {
   const restrictions = new Map<Agent, () => void>()
+  // Deny unconditionally: under a PTC root `ctx.tools.get()` sees only
+  // `run_code`, and a scoped deny also filters the program bindings.
   const restrictCreation = (agent: Agent): void => {
-    if (restrictions.has(agent) || ctx.tools.get('create_goal', agent) === undefined) return
+    if (restrictions.has(agent)) return
     const tools = agent.ctx.get('tools')
     if (tools === undefined) throw new Error('Goal policy requires the agent Tool registry')
     restrictions.set(agent, tools.restrict({ deny: ['create_goal'] }))

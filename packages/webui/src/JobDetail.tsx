@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Button, IconCloseOutlineRegular, IconCopyOutlineRegular, IconPauseOutlineRegular, IconPlayOutlineRegular, IconRefreshOutlineRegular, SegmentedControl, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconCloseOutlineRegular, IconCopyOutlineRegular, IconPauseOutlineRegular, IconPlayOutlineRegular, IconRefreshOutlineRegular, SegmentedControl, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { duration } from './ChatJobs.tsx'
 import { readJobHistory, type JobAction, type JobEdit, type JobItem, type JobObservation } from './chat-queue-client.ts'
 import { attentionLabel, cancelCommand, folderName, isLive, jobDot, nextCheckLabel, shorten, stateLabel, timeline } from './jobs-model.ts'

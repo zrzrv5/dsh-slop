@@ -33,7 +33,7 @@ export function ChatJobs({ sessionId }: { sessionId: string }): ReactNode {
   const [selected, setSelected] = useState<string>()
   const [checking, setChecking] = useState<string>()
   const [now, setNow] = useState(Date.now)
-  const checkItem = useRef<(id: string) => Promise<void>>()
+  const checkItem = useRef<((id: string) => Promise<void>) | undefined>(undefined)
   const bodyId = useId()
   useEffect(() => {
     if (!open) return

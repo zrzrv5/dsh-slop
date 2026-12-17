@@ -8,7 +8,9 @@ import {
   queueSessionTargetSchema,
   type QueueQueryRequest,
 } from '../../queue/src/index.ts'
-import { SessionStore } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import { MemorySessionDataService, createLiveSession } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { DshQueueRuntime, queueSessionTargetForAgent } from '../src/queue-runtime.ts'
 
@@ -98,9 +100,10 @@ describe('DSH Queue runtime', () => {
 
   it.each(['current', 'migrated', 'legacy-footer', 'migrated-legacy-footer'] as const)('puts a passive failure notice on the real idle Chat surface and deduplicates %s records', async format => {
     const host = new Context()
+    await host.plugin(MemorySessionDataService)
     await host.plugin(SessionStore)
     onTestFinished(async () => { await host.fiber.dispose() })
-    const session = host.sessions.create(undefined, { meta: { cwd: '/work/project', agentPreset: 'standard' } })
+    const session = await createLiveSession(host, { id: SessionId(`queue-notice-${format}`), meta: { cwd: '/work/project', agentPreset: 'standard' } })
     const idle = {
       id: String(session.id),
       ctx: { get: (name: string) => name === 'agentPresets' ? { presetForSession: () => 'standard' } : undefined },

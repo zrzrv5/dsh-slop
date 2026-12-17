@@ -151,8 +151,8 @@ export function MachineConnectionChatCard({ node }: MachineConnectionChatCardPro
   const [error, setError] = useState<string>()
   const [authFlow, setAuthFlow] = useState<ActiveAuthFlow>()
   const [, updateClock] = useState(0)
-  const observedPresentationId = useRef<string>()
-  const automaticAuthenticationAttempt = useRef<string>()
+  const observedPresentationId = useRef<string | undefined>(undefined)
+  const automaticAuthenticationAttempt = useRef<string | undefined>(undefined)
   const presentation = latestMachineConnection(snapshot?.machineConnections, node.data)
   const presentationId = presentation?.id
 

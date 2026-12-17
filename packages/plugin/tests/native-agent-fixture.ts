@@ -1,9 +1,11 @@
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import { Context } from '@deepseek-ai/cordis'
 import { AgentRegistry } from '@deepseek-ai/dsh-agent'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import { LlmRuntime } from '@deepseek-ai/dsh-llm'
-import { SessionStore, SessionId, type Session } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { SessionId, type Session } from '@deepseek-ai/dsh-session'
 import { SessionProjectionRegistry } from '@deepseek-ai/dsh-session-projection'
 import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
 import { ToolRuntime } from '@deepseek-ai/dsh-tools'
@@ -14,6 +16,7 @@ import { registerQueueDeliveryProjection } from '../src/queue-delivery-projectio
 
 export async function nativeAgentFixture(cwd = '/tmp', persistence?: { root: string; resume?: boolean }) {
   const ctx = new Context()
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(SessionStore)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)

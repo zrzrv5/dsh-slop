@@ -18,7 +18,7 @@
     }
   },
   "dependencies": {
-    "@deepseek-ai/dsh-web-app": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-web-app": "0.3.0-rc.3",
     "@dsh-slop/knowledge": "workspace:*",
     "@dsh-slop/plugin": "workspace:*",
     "@dsh-slop/ui": "workspace:*",
@@ -30,6 +30,6 @@
   },
   "description": "Machine, Knowledge, Queue and optional public callbacks.",
   "engines": {
-    "dsh": "0.2.2-rc.5"
+    "dsh": "0.3.0-rc.3"
   }
 }

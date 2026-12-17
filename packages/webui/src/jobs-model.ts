@@ -1,4 +1,4 @@
-import type { StateDotState } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { StateDotState } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { JobItem, JobObservation } from './chat-queue-client.ts'
 
 export type JobFilter = 'active' | 'attention' | 'finished' | 'all'
