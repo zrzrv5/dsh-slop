@@ -6,6 +6,7 @@ type CarrierState = 'connecting' | 'attached' | 'closed' | 'error'
 type FlowState = 'pending' | 'ready' | 'failed' | 'cancelled' | 'expired'
 
 const promptWaitWarningMs = 8_000
+const oneTimeCodePrompt = /\b(?:verification code|one[- ]time (?:code|password)|otp)[ \t]*:[ \t]*$/i
 
 function emptyTerminalMessage(carrierState: CarrierState, flowState: FlowState, promptDelayed: boolean): string {
   if (flowState === 'ready') return 'SSH connection ready.'
@@ -165,7 +166,20 @@ export function AuthTerminal({ client, authFlowId, carrierFlowId, onClose, onRea
     <pre className="slop-log-output slop-auth-output" aria-live="polite">{output || emptyTerminalMessage(carrierState, flowState, promptDelayed)}</pre>
     <label className="slop-field">
       <span className="slop-field-label">SSH response</span>
-      <input aria-label="SSH response" data-slop-auth-flow={authFlowId} className="slop-input" type="password" autoComplete="off" autoFocus value={input} disabled={flowState !== 'pending' || carrierState !== 'attached'} onChange={event => { setInput(event.target.value) }} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); send() } }} />
+      <input
+        aria-label="SSH response"
+        data-slop-auth-flow={authFlowId}
+        data-1p-ignore="true"
+        data-bwignore="true"
+        className="slop-input"
+        type="password"
+        autoComplete={oneTimeCodePrompt.test(output) ? 'one-time-code' : 'off'}
+        autoFocus
+        value={input}
+        disabled={flowState !== 'pending' || carrierState !== 'attached'}
+        onChange={event => { setInput(event.target.value) }}
+        onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); send() } }}
+      />
       <span className="slop-field-hint">Enter only the requested password, Duo choice, or one-time code. The app clears it after sending and never saves it.</span>
     </label>
     {notice === undefined ? null : <Notice tone={notice.tone}>{notice.text}</Notice>}

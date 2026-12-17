@@ -38,6 +38,8 @@ describe('protected SSH terminal', () => {
     expect(screen.getByText('(alice@login.example.edu) Verification code:')).toBeDefined()
     const response = screen.getByLabelText('SSH response') as HTMLInputElement
     expect(response.disabled).toBe(false)
+    expect(response.type).toBe('password')
+    expect(response.autocomplete).toBe('one-time-code')
     fireEvent.change(response, { target: { value: '123456' } })
     fireEvent.click(screen.getByRole('button', { name: 'Send response' }))
     expect(send).toHaveBeenCalledWith('123456\n')
@@ -104,6 +106,7 @@ describe('protected SSH terminal', () => {
     expect(closes[0]).toHaveBeenCalled()
     expect(open.mock.calls[1]?.[0]).toBe('carrier-flow-reconnect')
     expect(screen.getByText('(alice@login.example.edu) Password:')).toBeDefined()
+    expect((screen.getByLabelText('SSH response') as HTMLInputElement).autocomplete).toBe('off')
   })
 
   it('shows an expired auth lifecycle explicitly and invokes readiness once', async () => {
