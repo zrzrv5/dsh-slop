@@ -30,28 +30,28 @@ Agent 跑在你自己的电脑上，集群上不装也不常驻任何东西。�
 | [**Machine**](docs/machine.md) | 复用 SSH 登录来执行远程命令、传输文件，并保存经批准的机器信息。 | 密码和 2FA 在受保护的终端中输入。macOS/Linux 用 OpenSSH，Windows 用原生 SSH。 |
 | [**Knowledge**](docs/knowledge.md) | 按需搜索的 Markdown 笔记，可在本机共享或限定于当前 Workspace。 | 写入需通过 digest 校验，无删除工具。使用其他 memory 插件时可停用。 |
 | [**Queue**](docs/queue.md) | 跟踪已提交的 Slurm、PBS 和本地任务，状态变化时通知所属 Chat。 | 不提交、取消或重试任务。 |
-| **Workbench** | 在 DSH 侧栏中浏览、编辑 Machine 上的文件，在那里打开终端，并在侧栏和 Chat 中查看结构和轨迹。 | 只使用 Machine 已有的连接，从不登录。文件已被修改时先对比，不会直接覆盖。 |
+| [**Workbench**](docs/workbench.md) | 在 DSH 侧栏中浏览、编辑 Machine 上的文件，在那里打开终端，并在侧栏和 Chat 中查看结构和轨迹。 | 只使用 Machine 已有的连接，从不登录。文件已被修改时先对比，不会直接覆盖。 |
 | **Queue webhook**（可选） | 接收任务脚本的回调，让 Queue 更早获知任务开始和退出。 | 默认关闭。需要通过你自己的隧道或代理提供公网 HTTPS 地址。 |
 
-各组件都可以在 Plugin Manager 中启用或停用。即使关闭 Machine，Queue 仍然可以跟踪本地任务；Workbench 需要 Machine。各部分如何配合见[架构](docs/architecture.md)。
+各组件都可以在 Plugin Manager 中启用或停用。即使关闭 Machine，Queue 仍然可以跟踪本地任务；Workbench 则只能显示 Chat 自己工作区里的结构。各部分如何配合见[架构](docs/architecture.md)。
 
 ## 快速上手
 
 | 要求 | 版本 |
 | --- | --- |
-| DeepSeek Harness | 必须是 **0.2.1-rc.5**；其他版本未验证 |
-| Node.js | `^22.19.0 \|\| >=24.0.0`，仅独立 CLI 需要 |
+| DeepSeek Harness | 必须是 **0.3.0-rc.4**；其他版本未验证 |
+| Node.js | `^24.22.3 \|\| >=26.13.1`，仅独立 CLI 需要 |
 | SSH | macOS 和 Linux 使用 OpenSSH 客户端；Windows 需要 OpenSSH Client 功能 |
 
 ### 1. 安装
 
-从 [v0.0.16](https://github.com/zrzrv5/dsh-slop/releases/tag/v0.0.16) 下载 `dsh-slop-0.0.16.tgz` 和对应的 `.sha256` 文件，也可以[从源码构建](INSTALL.md#build-the-installation-package)。不要解压 `.tgz`。
+从 [v0.1.0](https://github.com/zrzrv5/dsh-slop/releases/tag/v0.1.0) 下载 `dsh-slop-0.1.0.tgz` 和对应的 `.sha256` 文件，也可以[从源码构建](INSTALL.md#build-the-installation-package)。不要解压 `.tgz`。
 
 - **桌面 App：** **Plugins → Add plugin**，粘贴文件的绝对路径，依次选择 **Install**、**Enable now**。如果仍有组件显示 *Not running*，完全退出并重新打开 Harness 一次。
 - **命令行：**
 
 ```sh
-dsh plugin --profile web add /absolute/path/to/dsh-slop-0.0.16.tgz
+dsh plugin --profile web add /absolute/path/to/dsh-slop-0.1.0.tgz
 dsh web
 ```
 

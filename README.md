@@ -30,28 +30,28 @@ The plugin adds five components to your existing DSH Chats. It creates no second
 | [**Machine**](docs/machine.md) | Reuses SSH logins for remote commands and file transfers; keeps approved machine facts. | Protected password/2FA prompts. OpenSSH on macOS/Linux; native SSH on Windows. |
 | [**Knowledge**](docs/knowledge.md) | Markdown notes searched on demand, shared on this computer or scoped to the current Workspace. | Digest-guarded writes; no delete tool. Disable it if you use another memory plugin. |
 | [**Queue**](docs/queue.md) | Tracks submitted Slurm, PBS and local jobs; notifies their Chats when status changes. | Never submits, cancels or retries work. |
-| **Workbench** | Browses and edits files on a Machine, opens a terminal there and shows structures and trajectories, in DSH's sidebar and Chat. | Uses a Machine's existing connection; never signs in. A changed file is compared, not overwritten. |
+| [**Workbench**](docs/workbench.md) | Browses and edits files on a Machine, opens a terminal there and shows structures and trajectories, in DSH's sidebar and Chat. | Uses a Machine's existing connection; never signs in. A changed file is compared, not overwritten. |
 | **Queue webhook** *(optional)* | Receives job-script callbacks so Queue learns about starts and exits sooner. | Off by default. Requires a public HTTPS endpoint through your tunnel or proxy. |
 
-Each component can be enabled or disabled in Plugin Manager. Queue still tracks local jobs when Machine is off; Workbench needs Machine. How the pieces fit together is in [architecture](docs/architecture.md).
+Each component can be enabled or disabled in Plugin Manager. Queue still tracks local jobs when Machine is off; Workbench then shows only structures from the Chat's own workspace. How the pieces fit together is in [architecture](docs/architecture.md).
 
 ## Quick start
 
 | Requirement | Version |
 | --- | --- |
-| DeepSeek Harness | **0.2.1-rc.5** exactly; other versions are unverified |
-| Node.js | `^22.19.0 \|\| >=24.0.0`, only for the standalone CLI |
+| DeepSeek Harness | **0.3.0-rc.4** exactly; other versions are unverified |
+| Node.js | `^24.22.3 \|\| >=26.13.1`, only for the standalone CLI |
 | SSH | OpenSSH client on macOS and Linux; Windows OpenSSH Client feature on Windows |
 
 ### 1. Install
 
-Download `dsh-slop-0.0.16.tgz` and its `.sha256` file from [v0.0.16](https://github.com/zrzrv5/dsh-slop/releases/tag/v0.0.16), or [build from source](INSTALL.md#build-the-installation-package). Do not unpack the `.tgz`.
+Download `dsh-slop-0.1.0.tgz` and its `.sha256` file from [v0.1.0](https://github.com/zrzrv5/dsh-slop/releases/tag/v0.1.0), or [build from source](INSTALL.md#build-the-installation-package). Do not unpack the `.tgz`.
 
 - **Desktop App:** **Plugins → Add plugin**, paste the file's absolute path, **Install**, **Enable now**. If a component still shows *Not running*, quit and reopen Harness once.
 - **Command line:**
 
 ```sh
-dsh plugin --profile web add /absolute/path/to/dsh-slop-0.0.16.tgz
+dsh plugin --profile web add /absolute/path/to/dsh-slop-0.1.0.tgz
 dsh web
 ```
 

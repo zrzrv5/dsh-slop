@@ -1,12 +1,14 @@
 # Release notes
 
-## Unreleased
+## 0.1.0
 
 Targets DeepSeek Harness **0.3.0-rc.4** exactly and follows its Node.js floor (24.22.3 or a later 24.x, or 26.13.1 or later). All DSH package pins move together, with Cordis 4.2.1 and React 19. See [upstream](UPSTREAM.md).
 
-**Workbench** is a new component. A **Machine files** tab in DSH's sidebar browses a connected Machine: new files and folders, rename, delete, compare and edit. If a file changed on the Machine since it was opened, saving shows both versions instead of overwriting. **Open terminal here** opens a shell on the Machine in DSH's own terminal. Everything uses the connection you already signed in to. The terminal has been tried on macOS only.
+[**Workbench**](docs/workbench.md) is a new component. A **Machine files** tab in DSH's sidebar browses a connected Machine: new files and folders, rename, delete, compare and edit. If a file changed on the Machine since it was opened, saving shows both versions instead of overwriting. **Open terminal here** opens a shell on the Machine in DSH's own terminal. Everything uses the connection you already signed in to. The terminal has been tried on macOS only.
 
-The Workbench also opens structures and trajectories: LAMMPS dumps, also as `.gz` and in restart parts, VASP files, NEB image folders and DeePMD systems. The first frame appears while the rest is still being read. A dump that a running job still writes stays open, and the viewer offers the new frames. The new Agent tool `slop_structure_view` shows a structure in Chat, from a Machine or from the Chat's own workspace on the Host. It does not judge the structure.
+The Workbench also opens structures and trajectories: LAMMPS dumps, also as `.gz` and in restart parts, VASP files, NEB image folders and DeePMD systems. The first frame appears while the rest is still being read. A dump that a running job still writes stays open, and the viewer offers the new frames. The new Agent tool `slop_structure_view` shows a structure in Chat, from a Machine or from the Chat's own workspace on the Host. It does not judge the structure. The card is a picture, a title and the atom counts. The viewer has a quality setting, *Automatic*, *Best* or *Fast*, for computers without a strong GPU.
+
+**The connection cards in Chat are much smaller.** Setup asks for the SSH target and how you sign in; the rest is under **More options**, and the scheduler no longer has to be chosen. Sign-in shows the server's current question above one field. The full SSH output opens by itself for anything that is not a plain password or code prompt, such as a Duo menu, a banner, a host key or an error. Finished cards become one line. The cards follow DSH's language setting in English and Simplified Chinese.
 
 **SSH sign-in no longer waits forever when macOS blocks the terminal.** A Host started by launchd from an external or removable volume can be held by macOS before OpenSSH starts, so the sign-in panel stayed on "Waiting for OpenSSH to print the host prompt…" until it expired. On macOS the Host now checks a silent sign-in terminal after five seconds; if OpenSSH never started, the sign-in fails at once and the panel says why and what to change. Verification-code prompts also offer one-time-code autofill.
 
