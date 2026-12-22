@@ -17,9 +17,10 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsdown src/index.ts --format esm --dts --out-dir dist --platform browser",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run tests"
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.check.json",
+    "test": "vitest run tests",
+    "demo": "node demo/serve.mjs"
   },
   "dependencies": {
     "@dsh-slop/workbench-contract": "workspace:*",

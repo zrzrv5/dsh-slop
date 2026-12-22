@@ -1,0 +1,52 @@
+/* Every row shares one label edge and one 150 px control rail. */
+.row { display: grid; grid-template-columns: minmax(96px, 1fr) 150px; column-gap: 12px; align-items: center; min-height: var(--stv-control); }
+.row + .row { margin-top: 4px; }
+.label { color: var(--stv-text-2); font-size: 12.5px; overflow-wrap: anywhere; }
+.rail { display: flex; justify-content: flex-end; min-width: 0; }
+
+.keyValue { display: grid; grid-template-columns: 76px minmax(0, 1fr); column-gap: 12px; padding: 3px 0; }
+.keyValue dt { color: var(--stv-text-2); font-size: 12.5px; overflow-wrap: anywhere; }
+.keyValue dd { font: 12px/20px var(--stv-mono); text-align: right; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.number, .select, .text, .segmented, .actions { width: 100%; height: var(--stv-control); border: 1px solid var(--stv-line); border-radius: 8px; background: var(--stv-fill); }
+.number { display: flex; align-items: center; overflow: hidden; cursor: ew-resize; touch-action: pan-y; user-select: none; }
+.number[data-active], .number:focus-within { border-color: var(--stv-accent); }
+.number:has(input:focus-visible) { outline: 2px solid var(--stv-focus); outline-offset: 1px; }
+.grip { display: grid; place-items: center; width: 26px; height: 16px; border-right: 1px solid var(--stv-line); color: var(--stv-text-2); }
+.number input { flex: 1; width: 0; min-width: 0; height: 100%; border: 0; padding: 0 4px 0 6px; background: none; font: 500 12px var(--stv-mono); text-align: right; cursor: inherit; }
+.number input:focus { outline: none; cursor: text; user-select: text; }
+.unit { min-width: 12px; margin-right: 10px; color: var(--stv-text-2); font: 11px var(--stv-mono); }
+.select { position: relative; }
+.select select { width: 100%; height: 100%; padding: 0 28px 0 10px; border: 0; border-radius: 7px; background: none; appearance: none; -webkit-appearance: none; font-size: 12.5px; cursor: pointer; }
+.select option { background: var(--stv-panel); color: var(--stv-text); }
+.select svg { position: absolute; top: 50%; right: 8px; margin-top: -8px; color: var(--stv-text-2); pointer-events: none; }
+.text { padding: 0 10px; font: 500 12px var(--stv-mono); text-align: right; }
+.text[aria-invalid] { border-color: var(--stv-error); }
+
+.switch { position: relative; width: 36px; height: 20px; border-radius: 999px; background: var(--stv-fill-2); }
+.switch::after { content: ''; position: absolute; inset: -12px -8px; }
+.switch span { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 .5px rgb(0 0 0 / 12%), 0 1px 2px rgb(0 0 0 / 24%); transition: transform .16s cubic-bezier(.4, 0, .2, 1); }
+.switch[aria-checked='true'] { background: var(--stv-accent); }
+.switch[aria-checked='true'] span { transform: translateX(16px); background: var(--stv-on-accent); }
+
+.segmented, .actions { display: flex; padding: 2px; }
+.segmented label { position: relative; flex: 1; }
+.segmented input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.segmented span, .actions button { display: grid; flex: 1; place-items: center; height: 100%; border-radius: 6px; color: var(--stv-text-2); font: 500 12px var(--stv-mono); }
+.segmented input:checked + span { background: var(--stv-panel); color: var(--stv-text); box-shadow: 0 0 0 .5px var(--stv-line), 0 1px 2px rgb(0 0 0 / 10%); }
+.segmented input:focus-visible + span { outline: 2px solid var(--stv-focus); }
+.actions button:hover { background: var(--stv-fill-2); color: var(--stv-text); }
+.actions button:active { background: var(--stv-panel); }
+
+.icon { display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: 9px; color: var(--stv-text-2); }
+.icon:hover:not(:disabled) { background: var(--stv-fill); color: var(--stv-text); }
+.icon:disabled { opacity: .4; }
+.icon[aria-pressed='true'] { background: var(--stv-fill-2); color: var(--stv-text); }
+@media (pointer: coarse) {
+  .icon { width: 44px; height: 44px; }
+  .row { grid-template-columns: minmax(80px, 1fr) 182px; }
+  .actions { padding: 0 2px; }
+  /* Safari zooms the page into any field set smaller than this. */
+  .number input, .text, .select select { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .switch span { transition: none; } }
