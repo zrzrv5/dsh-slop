@@ -16,6 +16,8 @@ import type { MachineChoice, MachinesState, MachineStatus } from './machines.ts'
 import { ConnectionNotice, concernsConnection, Notice } from './Notice.tsx'
 import { baseName, crumbs, displayName, isText, joinPath, parentPath, resolvePath } from './paths.ts'
 import { useStore, type Store } from './store.ts'
+import { folderMayHoldStructure, looksLikeStructure, mayBeText, partsOfRun } from './trajectory/names.ts'
+import type { ViewerTabParams } from './trajectory/open-trajectory.ts'
 import { TerminalUnavailableError } from './terminal.ts'
 import css from './workbench.module.css'
 
@@ -24,6 +26,8 @@ export interface MachineFilesFace {
   readonly machines: Store<MachinesState>
   readonly followMachines: () => () => void
   readonly openFile: (params: FileTabParams) => void
+  /** Absent while the viewer is off. */
+  readonly openViewer?: (params: ViewerTabParams) => void
   /** Absent while DSH's terminal or ours is off. */
   readonly openTerminal: Store<((target: { readonly machineId: string; readonly machineName: string; readonly cwd: string }) => Promise<void>) | undefined>
 }
@@ -71,7 +75,7 @@ export function treeOf({ root, levels, expanded, showHidden }: FilesState, descr
 }
 
 export function MachineFiles(props: MachineFilesProps): ReactNode {
-  const { t, files, followMachines, openFile, useTabInfo, useInput, inputActions } = props
+  const { t, files, followMachines, openFile, openViewer, useTabInfo, useInput, inputActions } = props
   const { tab } = useTabInfo()
   const machines = useStore(props.machines)
   const state = useStore(files.state)
@@ -119,12 +123,13 @@ export function MachineFiles(props: MachineFilesProps): ReactNode {
       const { machine, comparing } = live.current
       if (machine === undefined) return
       setComparing(undefined)
-      openFile({ machineId: machine.id, machineName: machine.name, path: entry.path, ...(comparing === undefined || comparing === entry.path ? {} : { original: comparing }) })
+      if (openViewer !== undefined && comparing === undefined && looksLikeStructure(entry.path) === 'yes') openViewer({ machineId: machine.id, machineName: machine.name, path: entry.path })
+      else openFile({ machineId: machine.id, machineName: machine.name, path: entry.path, ...(comparing === undefined || comparing === entry.path ? {} : { original: comparing }) })
     },
     rowTriggerProps: (entry: TreeEntry) => ({
       onContextMenu: (event: React.MouseEvent<HTMLElement>) => { event.preventDefault(); openMenu(entry.path, event.currentTarget, { x: event.clientX, y: event.clientY }) },
     }),
-  }), [tree, state.expanded, files, openFile, openMenu])
+  }), [tree, state.expanded, files, openFile, openViewer, openMenu])
 
   if (machines.phase === 'off') return <Notice title={t('machine.off')}>{t('machine.off.hint')}</Notice>
   if (machines.phase === 'loading') return <Notice title={t('loading')} />
@@ -146,7 +151,18 @@ export function MachineFiles(props: MachineFilesProps): ReactNode {
   }
   const copy = (path: string): void => { void writeClipboard(path).then(copied => { if (!copied) setProblem(t('copy.failed')) }) }
   const terminalItem: MenuEntry[] = openTerminal === undefined ? [] : [{ id: 'terminal', label: t('terminal') }]
+  const partsFor = (path: string): readonly string[] => partsOfRun(path, state.levels[parentPath(path)]?.entries)
+  const viewItems = (path: string, entry: FileEntry): MenuEntry[] => {
+    if (openViewer === undefined) return []
+    const kind = looksLikeStructure(path), parts = isFile(entry) ? partsFor(path) : []
+    return [
+      ...(isFile(entry) ? kind !== undefined : isDirectory(entry) && folderMayHoldStructure(path, state.levels[path]?.entries)) ? [{ id: 'view', label: t('view') }] : [],
+      ...parts.length > 0 ? [{ id: 'parts', label: t('view.parts', { count: parts.length }) }] : [],
+      ...isFile(entry) && kind === 'yes' && mayBeText(path) ? [{ id: 'text', label: t('open.text') }] : [],
+    ]
+  }
   const entryItems = (path: string, entry: FileEntry): MenuEntry[] => [
+    ...viewItems(path, entry),
     ...isDirectory(entry) ? [{ id: 'root', label: t('root.here') }, ...terminalItem, { id: 'file', label: t('new.file') }, { id: 'folder', label: t('new.folder') }] : [],
     ...isFile(entry) ? [{ id: 'compare', label: t('compare') }] : [],
     // A name that is not valid text cannot go through the clipboard.
@@ -157,6 +173,9 @@ export function MachineFiles(props: MachineFilesProps): ReactNode {
     setProblem(undefined)
     switch (id) {
       case 'root': files.go(path); break
+      case 'view': openViewer?.({ machineId: machine.id, machineName: machine.name, path }); break
+      case 'parts': openViewer?.({ machineId: machine.id, machineName: machine.name, path, parts: partsFor(path).filter(part => part !== path) }); break
+      case 'text': openFile({ machineId: machine.id, machineName: machine.name, path }); break
       case 'terminal': terminalIn(path); break
       case 'file': case 'folder': setDialog({ kind: id, directory: path }); break
       case 'compare': setComparing(path); break
@@ -186,6 +205,7 @@ export function MachineFiles(props: MachineFilesProps): ReactNode {
         </Tooltip>
         {root !== undefined && <HeaderMenu className={css.tool} label={t('new')} align="end" items={[{ id: 'file', label: t('new.file') }, { id: 'folder', label: t('new.folder') }]} onSelect={id => { act(id, root) }}><IconPlusOutlineRegular /></HeaderMenu>}
         <HeaderMenu className={css.tool} label={t('more')} align="end" selectedId={state.showHidden ? 'hidden' : undefined} onSelect={id => { act(id, root ?? '/') }} items={[
+          ...openViewer !== undefined && root !== undefined && folderMayHoldStructure(root, state.levels[root]?.entries) ? [{ id: 'view', label: t('view') }] : [],
           ...root === undefined ? [] : terminalItem, { id: 'home', label: t('home') }, { id: 'goto', label: t('goto') },
           ...root !== undefined && isText(root) ? [{ id: 'copy', label: t('copy.path') }] : [], { type: 'separator', id: 'view' }, { id: 'hidden', label: t('hidden') },
         ]}><IconEllipsisOutlineRegular /></HeaderMenu>

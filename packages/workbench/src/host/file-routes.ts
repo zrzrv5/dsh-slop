@@ -7,8 +7,8 @@ const PATH_BODY_BYTES = 64 * 1024
 /** JSON escapes a control character as six bytes. */
 const SAVE_BODY_BYTES = MAX_EDIT_BYTES * 6 + PATH_BODY_BYTES
 
-const path = z.string().min(1).max(4096).refine(value => value.startsWith('/') && !value.includes('\0'))
-const target = { machineId: z.string().min(1).max(128), path }
+export const path = z.string().min(1).max(4096).refine(value => value.startsWith('/') && !value.includes('\0'))
+export const target = { machineId: z.string().min(1).max(128), path }
 const version = z.string().min(1).max(1024).transform(value => value as FileVersion)
 
 export interface Route<K extends FileOperation> {

@@ -3,7 +3,18 @@ import { dshClientBuild } from '../../scripts/dsh-client-build.ts'
 
 const PACKAGE_ID = '@dsh-slop/workbench'
 const client = dshClientBuild(PACKAGE_ID, 'src/client/index.ts')
-const editor = 'client.editor.js'
+
+/** A part of the client that loads when it is first needed. The client asks for it with `require.async`. */
+const chunk = (name: string, entry: string) => ({
+  ...client,
+  entry: { [`client.${name}`]: entry },
+  minify: true,
+  outputOptions: {
+    ...(client.outputOptions as object),
+    entryFileNames: `client.${name}.js`,
+    banner: `window.__ModuleLoader__.load({ id: ${JSON.stringify(PACKAGE_ID)}, chunk: ${JSON.stringify(`client.${name}.js`)}, factory: (require) => {`,
+  },
+})
 
 export default [
   defineConfig({
@@ -12,15 +23,6 @@ export default [
     format: 'esm', outDir: 'dist', dts: { entry: 'src/index.ts' }, clean: true,
   }),
   client,
-  // CodeMirror loads with the first opened file. The client asks for it with `require.async`.
-  {
-    ...client,
-    entry: { 'client.editor': 'src/client/editor/index.ts' },
-    minify: true,
-    outputOptions: {
-      ...(client.outputOptions as object),
-      entryFileNames: editor,
-      banner: `window.__ModuleLoader__.load({ id: ${JSON.stringify(PACKAGE_ID)}, chunk: ${JSON.stringify(editor)}, factory: (require) => {`,
-    },
-  },
+  chunk('editor', 'src/client/editor/index.ts'), // CodeMirror
+  chunk('viewer', 'src/client/trajectory/chunk.ts'), // three.js
 ]

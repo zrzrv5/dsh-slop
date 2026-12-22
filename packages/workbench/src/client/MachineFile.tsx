@@ -12,6 +12,8 @@ import { failureText } from './locales.ts'
 import { ConnectionNotice, concernsConnection, Notice, type SignIn } from './Notice.tsx'
 import { baseName, displayName, parentPath } from './paths.ts'
 import { useStore } from './store.ts'
+import { looksLikeStructure } from './trajectory/names.ts'
+import type { ViewerTabParams } from './trajectory/open-trajectory.ts'
 import css from './workbench.module.css'
 
 export interface MachineFileFace {
@@ -19,6 +21,8 @@ export interface MachineFileFace {
   readonly call: WorkbenchCall
   readonly loadEditor: () => Promise<EditorModule>
   readonly comparisonLabels: () => ComparisonLabels
+  /** Absent while the viewer is off. */
+  readonly openViewer?: (params: ViewerTabParams) => void
 }
 
 export type MachineFileProps = PropsRuntime<'sidebar.right.pane.tab'> & PropsLocale<'slopWorkbench'> & MachineFileFace
@@ -55,7 +59,7 @@ function Failed({ t, params, failure, signIn, onRetry }: Pick<MachineFileProps, 
     : <Notice alert title={t('open.failed', { name: displayName(baseName(params.path)) })} actions={PERMANENT.has(failure.code) ? undefined : <Button size="sm" variant="outline" onClick={onRetry}>{t('retry')}</Button>}>{failureText(t, failure, params.machineName)}</Notice>
 }
 
-function OpenFile({ t, documents, call, loadEditor, comparisonLabels, id, params, signIn, close }: MachineFileProps & { readonly id: string; readonly params: FileTabParams; readonly signIn: SignIn; readonly close: () => void }): ReactNode {
+function OpenFile({ t, documents, call, loadEditor, comparisonLabels, openViewer, id, params, signIn, close }: MachineFileProps & { readonly id: string; readonly params: FileTabParams; readonly signIn: SignIn; readonly close: () => void }): ReactNode {
   const document = documents.ensure(id, () => new FileDocument(params, call, loadEditor, comparisonLabels))
   const state = useStore(document.state)
   const machine = params.machineName
@@ -84,6 +88,7 @@ function OpenFile({ t, documents, call, loadEditor, comparisonLabels, id, params
         <span className={css.location} title={displayName(params.path)}><span><bdi>{machine}:{folder}</bdi></span><b>{name}</b></span>
         {state.crlf && <span className={css.badge}>CRLF</span>}
         <span className={css.state} role="status">{status}</span>
+        {openViewer !== undefined && looksLikeStructure(params.path) !== undefined && <Button size="sm" variant="ghost" onClick={() => { openViewer({ machineId: params.machineId, machineName: machine, path: params.path }) }}>{t('view')}</Button>}
         {conflict === undefined && <Button size="sm" variant={state.dirty ? 'primary' : 'outline'} disabled={!state.dirty || state.saving} onClick={() => { void document.save() }}>{t('save')}</Button>}
       </div>
       {state.saveFailure !== undefined && (concernsConnection(state.saveFailure)

@@ -1,6 +1,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-host-webserver'
+import type {} from '@deepseek-ai/dsh-tools'
 import type {} from '@dsh-slop/plugin'
 import type { MachineFiles, MachineTerminals } from '@dsh-slop/workbench-contract'
 import { Config as SharedConfig, validateConfig, type Config as SharedConfigShape } from '@dsh-slop/runtime-base'
@@ -9,7 +10,10 @@ import { FILE_ROUTES, type Route } from './host/file-routes.ts'
 import { answer, MachineOffError, parseBody } from './host/http.ts'
 import { connectedMachines, type MachineDirectory } from './host/connected-machines.ts'
 import { TerminalLauncherHost } from './host/terminal-host.ts'
-import { WORKBENCH_PATH, type FileOperation, type WorkbenchFeatures, type WorkbenchOperations } from './protocol.ts'
+import { registerStructureTool } from './host/structure-tool.ts'
+import { TrajectorySockets } from './host/trajectory/socket.ts'
+import { Trajectories } from './host/trajectory/trajectories.ts'
+import { TRAJECTORY_PATH, WORKBENCH_PATH, type FileOperation, type WorkbenchFeatures, type WorkbenchOperations } from './protocol.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
 export const name = 'slop-workbench'
@@ -18,11 +22,13 @@ export const inject = ['slopRuntime', 'webServer']
 export interface Config extends SharedConfigShape {
   readonly files: boolean
   readonly terminal: boolean
+  readonly viewer: boolean
 }
 export const Config = z.object({
   ...(SharedConfig as unknown as { readonly dict: Record<string, never> }).dict,
   files: z.boolean().default(true).description('Machine files and editor in the right sidebar.'),
   terminal: z.boolean().default(true).description('Offer connected Machines in DSH’s terminal.'),
+  viewer: z.boolean().default(true).description('Show structures and trajectories in the right sidebar and in Chat.'),
 }) as unknown as z<Config>
 
 /** What the Machine component provides while it is on. */
@@ -55,14 +61,26 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     await owned.start()
   }
 
+  const admission = { nonce: ctx.slopRuntime.nonce, trustedHosts: ctx.slopRuntime.trustedHosts }
+  const trajectories = new Trajectories(() => machine?.files)
+  let pages: TrajectorySockets | undefined
+  if (config.viewer) {
+    const sockets = pages = new TrajectorySockets(trajectories, admission, warn)
+    ctx.effect(() => async () => { sockets.close(); await trajectories.close() }, 'slop-workbench: trajectories')
+    ctx.effect(() => ctx.webServer.registerUpgrade({ path: TRAJECTORY_PATH, handler: (request, socket, head) => { sockets.upgrade(request, socket, head) } }), 'slop-workbench: trajectory socket')
+  }
+
   // Follows the Machine component: it may be off, or restart, while the workbench stays on.
   ctx.inject(['slopMachineIo', 'slopApplication'], scoped => {
     const { files, terminals } = scoped.slopMachineIo as { readonly files: MachineFiles; readonly terminals: MachineTerminals }
     machine = { files, terminals, directory: scoped.slopApplication as MachineDirectory }
-    scoped.effect(() => async () => { machine = undefined; await launcher?.machineOff() }, 'slop-workbench: Machine access')
+    scoped.effect(() => async () => { machine = undefined; pages?.machineOff(); await Promise.all([launcher?.machineOff(), trajectories.close()]) }, 'slop-workbench: Machine access')
+  })
+  // Without the Machine component the Agent has no Machine to name, so the tool is not offered.
+  if (config.viewer) ctx.inject(['tools', 'slopMachineIo', 'slopApplication'], scoped => {
+    scoped.effect(() => registerStructureTool(scoped, { trajectories, directory: () => machine?.directory }, warn), 'slop-workbench: structure tool')
   })
 
-  const admission = { nonce: ctx.slopRuntime.nonce, trustedHosts: ctx.slopRuntime.trustedHosts }
   const route = (path: string, handler: (request: IncomingMessage, response: ServerResponse) => Promise<unknown>): void => {
     ctx.effect(() => ctx.webServer.register({
       kind: 'exact', path: `${WORKBENCH_PATH}/${path}`,
@@ -70,7 +88,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     }), `slop-workbench: ${path}`)
   }
 
-  const features: WorkbenchFeatures = { files: config.files, terminal: config.terminal }
+  const features: WorkbenchFeatures = { files: config.files, terminal: config.terminal, viewer: config.viewer }
   route('features', async request => await parseBody(request, schema.strictObject({}), 1024).then(() => features))
 
   const fileRoute = <K extends FileOperation>(operation: K, definition: Route<K>): void => {
