@@ -96,6 +96,7 @@ try {
     if (typeof entryFile === 'string') bundledEntries.set(name, entryFile.replace(/^\.\//u, ''))
   }
   await verifyNotices(join(stage, 'node_modules'), bundled.keys())
+  for (const name of bundled.keys()) await verifyNoLocalPaths(join(stage, 'node_modules', name))
   for (const [name, entry] of nativeSshPackages) {
     const target = join(stage, 'node_modules', name)
     await mkdir(target, { recursive: true })
@@ -142,6 +143,15 @@ try {
   process.stdout.write(`Plugin: ${artifact}\nSHA-256: ${digest}\n`)
 } finally {
   await rm(temporary, { recursive: true, force: true })
+}
+
+/** A built file or source map that names this checkout would publish where it was built. */
+async function verifyNoLocalPaths(directory) {
+  for (const entry of await readdir(directory, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue
+    const path = join(entry.parentPath, entry.name), text = await readFile(path, 'utf8')
+    if (text.includes(root) || text.includes(root.replaceAll('\\', '/')) || text.includes(root.replaceAll('\\', '\\\\'))) throw new Error(`${path.slice(stage.length + 1)} contains the path of this checkout.`)
+  }
 }
 
 /**
