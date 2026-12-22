@@ -1,6 +1,10 @@
 /** Machine file and terminal access. Implemented by `@dsh-slop/execution`; consumed through these types only. */
 
-/** A POSIX path on one saved Machine. */
+/**
+ * A POSIX path on one saved Machine.
+ * In every path and name, a byte that is not valid UTF-8 appears as the lone surrogate U+DC00 + byte.
+ * JSON keeps it; `encodeURIComponent` throws on it, so send paths in JSON bodies and never in URLs.
+ */
 export interface MachinePath {
   readonly machineId: string
   /** Absolute remote path. */
@@ -9,11 +13,13 @@ export interface MachinePath {
 
 export type MachineIoErrorCode =
   | 'not-connected' // No ready SSH connection. The UI offers sign-in through the existing Machine flow.
+  | 'busy' // Connected, but no further session is allowed right now. Closing a terminal or waiting may help.
   | 'not-found'
   | 'permission-denied'
   | 'not-a-file'
   | 'not-a-directory'
   | 'already-exists'
+  | 'not-empty' // The directory has entries. Nothing was removed.
   | 'stale-version' // The file changed since the caller read it. Nothing was written.
   | 'too-large'
   | 'no-space'
@@ -31,6 +37,7 @@ export type FileVersion = string & { readonly __fileVersion: unique symbol }
 
 export type EntryKind = 'file' | 'directory' | 'symlink' | 'other'
 
+/** For a symlink that resolves, `size`, `modifiedAt` and `mode` describe the target. */
 export interface FileEntry {
   readonly name: string
   readonly kind: EntryKind
@@ -76,6 +83,7 @@ export interface TextFile {
   readonly version: FileVersion
   /** Preserved on save. */
   readonly encoding: 'utf-8' | 'utf-8-bom'
+  /** `\r\n` only when every line ends that way; `text` then uses `\n`. Otherwise `text` is verbatim and may contain `\r`. */
   readonly eol: '\n' | '\r\n'
 }
 
