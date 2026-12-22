@@ -1,16 +1,16 @@
-/** Canvas 2D stand-in for the three.js view, so the UI can be built and checked on its own. Not shipped. */
+/** Canvas 2D stand-in for the three.js view, for machines without WebGL: `?renderer=2d`. Not shipped. */
 import type { AtomPick, AtomView, AtomViewEvents, AtomViewStyle, CameraState, Cell, CreateAtomView, Frame, MeasureDistance, Topology, ViewDirection } from '@dsh-slop/workbench-contract'
 import { basis, corners, drawnAt, drawStill, fitProjection, invert, type Projection } from '../src/still.ts'
 
 type Vector = readonly [number, number, number]
 const dot = (a: Vector, b: Vector): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-const DIRECTIONS: Record<ViewDirection, Vector> = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1], '-x': [-1, 0, 0], '-y': [0, -1, 0], '-z': [0, 0, -1], iso: [0.62, -0.68, 0.42] }
+const DIRECTIONS: Record<ViewDirection, Vector> = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1], '-x': [-1, 0, 0], '-y': [0, -1, 0], '-z': [0, 0, -1], iso: [0.52, -0.77, 0.4] }
 
 export const createStandIn: CreateAtomView = (canvas, initial) => {
   const context = canvas.getContext('2d')!
   let style: AtomViewStyle = { representation: 'spheres', radiusScale: 1, species: [], showCell: true, showAxes: false, wrap: true, clip: null, insets: { top: 0, right: 0, bottom: 0, left: 0 }, quality: 'auto', background: null, theme: 'light', ...initial }
   let topology: Topology | undefined, frame: Frame | undefined, selection: readonly number[] = [], width = 1, height = 1, ratio = 1, queued: number | undefined, disposed = false
-  let camera: CameraState = { position: [62, -68, 42], target: [0, 0, 0], up: [0, 0, 1], zoom: 1, projection: 'orthographic' }, unit = 4
+  let camera: CameraState = { position: [52, -77, 40], target: [0, 0, 0], up: [0, 0, 1], zoom: 1, projection: 'orthographic' }, unit = 4
   const listeners = { camera: new Set<(value: CameraState) => void>(), context: new Set<(value: 'ready' | 'lost') => void>() }
   const projection = (): Projection => ({ ...basis([camera.position[0] - camera.target[0], camera.position[1] - camera.target[1], camera.position[2] - camera.target[2]], camera.up), target: camera.target, scale: unit * camera.zoom })
   const render = (): void => {

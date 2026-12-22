@@ -95,14 +95,14 @@ function Chat({ renderer, count }: { readonly renderer: Renderer; readonly count
 const EXAMPLES = [
   '?view=viewer', '?view=viewer&theme=dark', '?view=viewer&locale=zh-CN&w=420', '?view=viewer&atoms=31000&notices', '?view=viewer&loadRate=20', '?view=viewer&loadRate=1', '?view=viewer&loadRate=20&noEstimate',
   '?view=viewer&latency=800', '?view=viewer&loadRate=100&failAt=80', '?view=viewer&lost=1500', '?view=viewer&bad=3', '?view=viewer&webgl=off', '?view=viewer&atoms=1&frames=1', '?view=viewer&species=14', '?view=viewer&long&notices',
-  '?view=viewer&triclinic&quantized&scalars', '?view=viewer&state=empty', '?view=viewer&state=loading&read=120', '?view=viewer&state=not-connected', '?view=viewer&state=unreadable&detail=Line 4', '?view=viewer&renderer=real',
+  '?view=viewer&triclinic&quantized&scalars', '?view=viewer&state=empty', '?view=viewer&state=loading&read=120', '?view=viewer&state=not-connected', '?view=viewer&state=unreadable&detail=Line 4', '?view=viewer&renderer=2d',
   '?view=figure&frame=300', '?view=figure&count=3', '?view=figure&webgl=off', '?view=figure&state=loading', '?view=figure&state=not-found',
 ]
 
 async function start(): Promise<void> {
   const root = createRoot(document.querySelector('#root')!), view = params.get('view')
   if (view === null) { root.render(<ul>{EXAMPLES.map(example => <li key={example}><a href={example}>{example}</a></li>)}</ul>); return }
-  const real = params.get('renderer') === 'real' ? await import('../../atom-view/src/index.ts') as unknown as Renderer : undefined
+  const real = params.get('renderer') === '2d' ? undefined : await import('@dsh-slop/atom-view')
   const renderer: Renderer = { createAtomView: params.get('webgl') === 'off' ? noWebgl : real?.createAtomView ?? createStandIn, measureDistance: real?.measureDistance ?? measureStandIn }
   root.render(<StrictMode>{view === 'figure' ? <Chat renderer={renderer} count={number('count') ?? 1} /> : <Viewer renderer={renderer} />}</StrictMode>)
 }

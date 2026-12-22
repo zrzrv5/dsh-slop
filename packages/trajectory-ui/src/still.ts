@@ -43,15 +43,15 @@ export function corners(frame: Frame): Vector[] {
   return out
 }
 
-/** Fit the whole model into `width` × `height`, seen from `eye`. */
-export function fitProjection(frame: Frame, width: number, height: number, eye: Vector = [0.62, -0.68, 0.42]): Projection {
+/** Fit the whole model into `width` × `height`, seen from `eye`. Direction and margin follow the 3D view's `iso`, so starting 3D does not move the picture. */
+export function fitProjection(frame: Frame, width: number, height: number, eye: Vector = [0.52, -0.77, 0.4]): Projection {
   const axes = basis(eye), points = corners(frame)
   const span = (axis: Vector): readonly [number, number] => {
     const values = points.map(point => dot(point, axis))
     return [Math.min(...values), Math.max(...values)]
   }
   const [left, right] = span(axes.right), [bottom, top] = span(axes.up), [far, near] = span(axes.eye), margin = 3
-  const scale = Math.min(width / (right - left + margin), height / (top - bottom + margin)) * 0.96
+  const scale = Math.min(width / (right - left + margin), height / (top - bottom + margin)) / 1.06
   const mid = (axis: Vector, low: number, high: number): Vector => [axis[0] * (low + high) / 2, axis[1] * (low + high) / 2, axis[2] * (low + high) / 2]
   const x = mid(axes.right, left, right), y = mid(axes.up, bottom, top), z = mid(axes.eye, far, near)
   return { ...axes, target: [x[0] + y[0] + z[0], x[1] + y[1] + z[1], x[2] + y[2] + z[2]], scale }

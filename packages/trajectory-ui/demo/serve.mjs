@@ -12,6 +12,7 @@ const server = await createViteServer({
     alias: {
       'dsh-theme': themeStyles,
       '@dsh-slop/workbench-contract': path('../../workbench-contract/src/index.ts'),
+      '@dsh-slop/atom-view': path('../../atom-view/src/index.ts'),
     },
   },
   server: { host: '127.0.0.1', port: Number(process.argv[2] ?? 5199), strictPort: true, fs: { allow: [path('../../..')] } },
