@@ -1,6 +1,6 @@
 # DSH-SLOP
 
-一个 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 插件，让 Agent 更顺畅地在 HPC 集群上工作。
+一个 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 插件：让 Agent 在 HPC 集群上干活，也让你更容易检查结果。
 
 [English](README.md) · [安装](INSTALL.md) · [文档](docs/README.md) · [移植到你的 harness](PROMPT.md)
 
@@ -22,18 +22,6 @@ Agent 跑在你自己的电脑上，集群上不装也不常驻任何东西。�
 我担心的是，检查越麻烦，人就越少检查。所以 DSH-SLOP 不替你判断结果对不对，只让你更容易自己看。
 
 （当然，如果 `tmux` 和 `claude rc` 已经够用，你的集群也允许，继续用它们也行。）
-
-插件给你已有的 DSH Chat 增加五个组件。它不创建第二个 Agent、shell 或会话；实际工作仍由 DSH 自带的工具和你的领域 Skill 完成。
-
-| 组件 | 作用 | 边界 |
-| --- | --- | --- |
-| [**Machine**](docs/machine.md) | 复用 SSH 登录来执行远程命令、传输文件，并保存经批准的机器信息。 | 密码和 2FA 在受保护的终端中输入。macOS/Linux 用 OpenSSH，Windows 用原生 SSH。 |
-| [**Knowledge**](docs/knowledge.md) | 按需搜索的 Markdown 笔记，可在本机共享或限定于当前 Workspace。 | 写入需通过 digest 校验，无删除工具。使用其他 memory 插件时可停用。 |
-| [**Queue**](docs/queue.md) | 跟踪已提交的 Slurm、PBS 和本地任务，状态变化时通知所属 Chat。 | 不提交、取消或重试任务。 |
-| [**Workbench**](docs/workbench.md) | 在 DSH 侧栏中浏览、编辑 Machine 上的文件，在那里打开终端，并在侧栏和 Chat 中查看结构和轨迹。 | 只使用 Machine 已有的连接，从不登录。文件已被修改时先对比，不会直接覆盖。 |
-| **Queue webhook**（可选） | 接收任务脚本的回调，让 Queue 更早获知任务开始和退出。 | 默认关闭。需要通过你自己的隧道或代理提供公网 HTTPS 地址。 |
-
-各组件都可以在 Plugin Manager 中启用或停用。即使关闭 Machine，Queue 仍然可以跟踪本地任务；Workbench 则只能显示 Chat 自己工作区里的结构。各部分如何配合见[架构](docs/architecture.md)。
 
 ## 快速上手
 
@@ -65,13 +53,33 @@ dsh web
 /onboard-slop
 ```
 
-从 `~/.ssh/config` 中选择 SSH 主机，检查连接卡片，然后点击 **Connect**。密码或 2FA 在内嵌终端里完成。如果希望 Agent 检查环境，就勾选 **Deep Discovery**；它提议保存的机器信息需要你批准。
+从 `~/.ssh/config` 中选择 SSH 主机，检查连接卡片，然后点击 **Connect**。如果集群要求密码或 2FA，直接在登录卡片里输入；遇到 Duo 这类需要选择的菜单时，卡片会展开终端。如果希望 Agent 检查环境，就勾选 **Deep Discovery**；它提议保存的机器信息需要你批准。
 
 ### 3. 试一试
 
 > 显示这台机器上的当前目录，并检查有哪个调度器可用。
 
-远程命令和结果会显示在 Chat 里。接着可以让 Agent 在运行某个项目已有脚本之前，先回忆之前项目的笔记，并跟踪它提交的任务。
+远程命令和结果会显示在 Chat 里。然后看看那里已有的结构或轨迹：
+
+> 打开这个目录里的结构让我看看。
+
+<img src="docs/images/chat-card.webp" width="640" alt="聊天里的两张结构卡片">
+
+点一下卡片就能转动，也可以在侧栏打开，播放整条轨迹。接着可以让 Agent 在运行某个项目已有脚本之前，先回忆之前项目的笔记，并跟踪它提交的任务。
+
+## 组件
+
+插件给你已有的 DSH Chat 增加五个组件。它不创建第二个 Agent、shell 或会话；实际工作仍由 DSH 自带的工具和你的领域 Skill 完成。
+
+| 组件 | 作用 | 边界 |
+| --- | --- | --- |
+| [**Machine**](docs/machine.md) | 复用 SSH 登录来执行远程命令、传输文件，并保存经批准的机器信息。 | 密码和 2FA 在受保护的终端中输入。macOS/Linux 用 OpenSSH，Windows 用原生 SSH。 |
+| [**Knowledge**](docs/knowledge.md) | 按需搜索的 Markdown 笔记，可在本机共享或限定于当前 Workspace。 | 写入需通过 digest 校验，无删除工具。使用其他 memory 插件时可停用。 |
+| [**Queue**](docs/queue.md) | 跟踪已提交的 Slurm、PBS 和本地任务，状态变化时通知所属 Chat。 | 不提交、取消或重试任务。 |
+| [**Workbench**](docs/workbench.md) | 在 DSH 侧栏中浏览、编辑 Machine 上的文件，在那里打开终端，并在侧栏和 Chat 中查看结构和轨迹。 | 只使用 Machine 已有的连接，从不登录。文件已被修改时先对比，不会直接覆盖。 |
+| **Queue webhook**（可选） | 接收任务脚本的回调，让 Queue 更早获知任务开始和退出。 | 默认关闭。需要通过你自己的隧道或代理提供公网 HTTPS 地址。 |
+
+各组件都可以在 Plugin Manager 中启用或停用。即使关闭 Machine，Queue 仍然可以跟踪本地任务；Workbench 则只能显示 Chat 自己工作区里的结构。各部分如何配合见[架构](docs/architecture.md)。
 
 ## 常见问题
 

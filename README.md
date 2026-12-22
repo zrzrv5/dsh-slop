@@ -1,39 +1,27 @@
 # DSH-SLOP
 
-A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin that helps agents work on HPC clusters with less friction.
+A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin that lets agents work on your HPC clusters and makes their results easy to check.
 
 [中文](README.zh-CN.md) · [Install](INSTALL.md) · [Documentation](docs/README.md) · [Port it to your harness](PROMPT.md)
 
 ## Why I built this
 
-Agents are already good at writing shell commands and processing data, and I don't want to rebuild any of that. DSH-SLOP only adds what they are missing:
+**Agents can run the simulation. A person still has to check it, and that should be easy.**
 
-| | What's missing | What DSH-SLOP does |
+Coding tools are moving from the editor to the chat, and checking now mostly means reading diffs. Simulation mistakes rarely show up in a diff. Overlapping atoms, a wrong cell, a structure that fell apart: you see them as soon as you play the trajectory. The harder that is to do, the less often people do it.
+
+So DSH-SLOP puts files, inputs and trajectories next to the Chat. It also fills three other gaps agents have on a cluster:
+
+| | The gap | What DSH-SLOP does |
 | --- | --- | --- |
-| **Getting in** | Clusters sit behind VPNs, passwords and 2FA | Machine reuses the connection you signed in to; the model never sees your password |
-| **Waiting** | Jobs run for hours, long after the Chat has ended | Queue tracks the job and tells you when something changes |
-| **Doing it your way** | The Agent doesn't know how your group works | Skills and Knowledge record your procedures and experience |
-| **Seeing the result** | In the end, a person has to judge whether it is right | View files, edit inputs and play trajectories right next to the Chat |
+| **Checking** | Results are hard to look at from a chat | Opens files, structures and trajectories beside it |
+| **Getting in** | VPNs, passwords and 2FA | Reuses the connection you signed in to; the model never sees your password |
+| **Waiting** | Jobs outlast the Chat | Tracks each job and tells you when it changes |
+| **Your way** | The Agent doesn't know how your group works | Keeps your procedures and notes as Skills and Knowledge |
 
-The Agent runs on your own computer. Nothing is installed or left running on the cluster. Its commands still run on the login node, so leave heavy work to the scheduler.
-
-The last one matters most to me. Coding tools are moving from the editor to the chat. The space for looking at files keeps shrinking, and checking mostly means reading diffs. That may be enough for code, but mistakes in a simulation often don't show up in a diff: overlapping atoms, a wrong cell, a structure that has fallen apart. One look at the trajectory reveals them; reading the chat doesn't.
-
-My worry is that the more work checking takes, the less of it people do. So DSH-SLOP doesn't judge your results for you. It just makes it easier to look for yourself.
+The Agent runs on your own computer, and nothing is installed on the cluster. Its commands still run on the login node, so leave heavy work to the scheduler.
 
 (Or stick with `tmux` and `claude rc` if that already works for you and your cluster allows it.)
-
-The plugin adds five components to your existing DSH Chats. It creates no second Agent, shell or conversation; DSH's own tools and your domain Skills still do the actual work.
-
-| Component | What it does | Boundary |
-| --- | --- | --- |
-| [**Machine**](docs/machine.md) | Reuses SSH logins for remote commands and file transfers; keeps approved machine facts. | Protected password/2FA prompts. OpenSSH on macOS/Linux; native SSH on Windows. |
-| [**Knowledge**](docs/knowledge.md) | Markdown notes searched on demand, shared on this computer or scoped to the current Workspace. | Digest-guarded writes; no delete tool. Disable it if you use another memory plugin. |
-| [**Queue**](docs/queue.md) | Tracks submitted Slurm, PBS and local jobs; notifies their Chats when status changes. | Never submits, cancels or retries work. |
-| [**Workbench**](docs/workbench.md) | Browses and edits files on a Machine, opens a terminal there and shows structures and trajectories, in DSH's sidebar and Chat. | Uses a Machine's existing connection; never signs in. A changed file is compared, not overwritten. |
-| **Queue webhook** *(optional)* | Receives job-script callbacks so Queue learns about starts and exits sooner. | Off by default. Requires a public HTTPS endpoint through your tunnel or proxy. |
-
-Each component can be enabled or disabled in Plugin Manager. Queue still tracks local jobs when Machine is off; Workbench then shows only structures from the Chat's own workspace. How the pieces fit together is in [architecture](docs/architecture.md).
 
 ## Quick start
 
@@ -65,13 +53,33 @@ In a new Chat:
 /onboard-slop
 ```
 
-Pick SSH hosts from your `~/.ssh/config`, review the connection card, and select **Connect**. Complete any password or 2FA prompt in the inline terminal. Enable **Deep Discovery** if you want the Agent to inspect the environment; you approve the machine facts it proposes to save.
+Pick SSH hosts from your `~/.ssh/config`, review the connection card, and select **Connect**. If the cluster asks for a password or 2FA code, answer in the sign-in card; its terminal opens when there is a menu to choose from, such as Duo. Enable **Deep Discovery** if you want the Agent to inspect the environment; you approve the machine facts it proposes to save.
 
 ### 3. Try it
 
 > Show the current directory on this machine and check which scheduler is available.
 
-The remote command and its result appear in Chat. Then ask the Agent to recall notes from an earlier project before running its existing script, and to track the job it submits.
+The remote command and its result appear in Chat. Then look at a structure or trajectory you already have there:
+
+> Show me the structure in this folder.
+
+<img src="docs/images/chat-card.webp" width="640" alt="Two structures shown as cards in a Chat">
+
+Click a card to rotate it, or open it in the sidebar to play the whole trajectory. Next, ask the Agent to recall notes from an earlier project before running its existing script, and to track the job it submits.
+
+## Components
+
+The plugin adds five components to your existing DSH Chats. It creates no second Agent, shell or conversation; DSH's own tools and your domain Skills still do the actual work.
+
+| Component | What it does | Boundary |
+| --- | --- | --- |
+| [**Machine**](docs/machine.md) | Reuses SSH logins for remote commands and file transfers; keeps approved machine facts. | Protected password/2FA prompts. OpenSSH on macOS/Linux; native SSH on Windows. |
+| [**Knowledge**](docs/knowledge.md) | Markdown notes searched on demand, shared on this computer or scoped to the current Workspace. | Digest-guarded writes; no delete tool. Disable it if you use another memory plugin. |
+| [**Queue**](docs/queue.md) | Tracks submitted Slurm, PBS and local jobs; notifies their Chats when status changes. | Never submits, cancels or retries work. |
+| [**Workbench**](docs/workbench.md) | Browses and edits files on a Machine, opens a terminal there and shows structures and trajectories, in DSH's sidebar and Chat. | Uses a Machine's existing connection; never signs in. A changed file is compared, not overwritten. |
+| **Queue webhook** *(optional)* | Receives job-script callbacks so Queue learns about starts and exits sooner. | Off by default. Requires a public HTTPS endpoint through your tunnel or proxy. |
+
+Each component can be enabled or disabled in Plugin Manager. Queue still tracks local jobs when Machine is off; Workbench then shows only structures from the Chat's own workspace. How the pieces fit together is in [architecture](docs/architecture.md).
 
 ## Questions
 

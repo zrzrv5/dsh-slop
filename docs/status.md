@@ -15,6 +15,7 @@ Real-system observations:
 - Machine reused an app-managed SSH connection to transfer files between the Host and a real cluster. A 26,060-byte round trip kept an identical SHA-256.
 - Queue tracked real Slurm jobs on two clusters. Authenticated webhook callbacks arrived through a public Cloudflare Quick Tunnel, and the scheduler later confirmed the result.
 - On a local Host with a real model, a Queue item registered with `purpose: "continue"` woke its Chat on completion and verified the output files; a passive item delivered one notice without starting a turn. This was local runtime and Queue acceptance, not a fresh remote calculation.
+- On 0.1.0, the Agent showed a LAMMPS data file from a real Slurm cluster as a structure card in Chat, over an existing Machine connection. The author checked the picture.
 - Local continuation across a Host restart was exercised.
 - 0.0.16 has run as the author's daily macOS deployment on rc.5 with an existing product home: the Jobs page, the Machine strip and model replies were checked in the real browser. Fresh OAuth login, SSH/2FA reconnection and a remote scheduler journey were not repeated.
 
@@ -22,7 +23,7 @@ Real-system observations:
 
 These steps have no completed real-system evidence. Plan to try them yourself:
 
-- **Workbench on a real cluster.** Files, terminals, the viewer and the new sign-in cards were checked in a real browser against local SSH servers with added delay and forced disconnects, not against a cluster. The terminal has run on macOS only. Safari, Firefox, real phones and real foldables were not tried.
+- **Most of Workbench on a real cluster.** One structure card has been opened from a cluster. Browsing and editing files, terminals, trajectory playback and the new sign-in cards were checked in a real browser against local SSH servers with added delay and forced disconnects, not on a cluster. The terminal has run on macOS only. Safari, Firefox, real phones and real foldables were not tried.
 - **OUTCAR and DeePMD files from real runs.** Their readers were tested with small files made for that purpose.
 - **A complete real login journey.** Setup through `/onboard-slop`, a real password or 2FA prompt, Deep Discovery, and Machine Info approval, from start to finish in one Chat. Protected 2FA is covered by local protocol fixtures, not by this journey.
 - **Your scheduler and cluster.** PBS has parser tests but no real-cluster run. Slurm has been seen on two clusters only.
