@@ -9,13 +9,14 @@ import { Controls } from './controls.ts'
 import { Overlay, toView } from './overlay.ts'
 import { Pipeline, Targets, type Look, type ViewCamera } from './pipeline.ts'
 import { boundsOf, clipped, drawn, enclosing, framingPoints, placementOf, REPRESENTATION_SCALE, storedAt, type Bounds, type Placement } from './placement.ts'
-import { Governor } from './quality.ts'
+import { Governor, isSimple } from './quality.ts'
 import { DEFAULT_STYLE, mergeStyle, rgb, speciesStyles, THEMES } from './style.ts'
 
-/** A view that has not changed for this long is still and may sharpen. Longer than the gap between frames at 8 fps. */
+/** A view that has not changed for this long is still and may sharpen. Longer than the gap between frames at 8 fps, and stretched where frames take longer than that. */
 const SETTLE_MS = 140
+const SETTLE_LIMIT_MS = 1500
 const TRANSITION_MS = 320
-const CAPTURE_SAMPLES = 24
+const CAPTURE_SAMPLES = { full: 24, simple: 4 }
 /** Keeps a capture's textures below about half a gigabyte. */
 const CAPTURE_PIXELS = 16_000_000
 const PICK_SLACK = { mouse: 2, touch: 10 }
@@ -33,7 +34,7 @@ interface Scene {
 
 export class AtomRenderer implements AtomView {
   /** Cost of recent frames for the demo and tests. */
-  readonly timing = { gpuMs: 0, scale: 1, samples: 0, frames: 0 }
+  readonly timing = { gpuMs: 0, scale: 1, taps: 0, samples: 0, frames: 0 }
 
   private readonly renderer: WebGLRenderer
   private readonly gl: WebGL2RenderingContext
@@ -52,6 +53,8 @@ export class AtomRenderer implements AtomView {
   private current: AtomViewStyle
   private state = INITIAL_CAMERA
   private viewport: Viewport = { width: 0, height: 0 }
+  /** Device pixels per CSS pixel: what the caller gave, and what the canvas uses. */
+  private wantedRatio = 1
   private ratio = 1
   private selection: readonly number[] = []
 
@@ -66,6 +69,10 @@ export class AtomRenderer implements AtomView {
   private settle: ReturnType<typeof setTimeout> | undefined
   private dirty = false
   private movedAt = -Infinity
+  /** Movement that has not been drawn yet, however long the GPU was busy. */
+  private movement = false
+  private requestedAt = 0
+  private waited = 0
   private sample = 0
   private inFlight = 0
   private lastFinish = 0
@@ -91,7 +98,7 @@ export class AtomRenderer implements AtomView {
     this.renderer.setPixelRatio(1)
     const extensions = this.enableExtensions()
     this.canAverage = extensions.average
-    this.atoms = new Atoms(extensions.conservativeDepth)
+    this.atoms = new Atoms(extensions.conservativeDepth, (gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE) as Float32Array)[1] ?? 1)
     this.pipeline = new Pipeline(this.renderer, this.atoms, this.overlay)
     this.bonds = new BondFinder(bonds => { this.atoms.setBonds(bonds); this.redraw() })
     this.controls = new Controls(canvas, {
@@ -117,12 +124,12 @@ export class AtomRenderer implements AtomView {
 
   setTopology(topology: Topology, options: { readonly fit?: boolean } = {}): void {
     if (topology.types.length !== topology.atomCount) throw new RangeError(`Topology has ${topology.types.length} types for ${topology.atomCount} atoms`)
+    if (topology.atomCount !== this.base?.atomCount) this.governor.reset()
     this.base = topology
     this.frame = null
     this.scene = null
     if (options.fit) this.wantsFit = true
     this.show(topology)
-    this.governor.reset()
     this.redraw()
   }
 
@@ -143,6 +150,7 @@ export class AtomRenderer implements AtomView {
     if (next.representation !== before.representation) { this.stale.placement = true; this.governor.reset() }
     if (next.wrap !== before.wrap || next.representation !== before.representation) this.stale.bonds = true
     this.redraw()
+    if (next.quality !== before.quality) { this.governor.reset(); this.fitCanvas() }
   }
 
   setSelection(atoms: readonly number[]): void {
@@ -158,9 +166,12 @@ export class AtomRenderer implements AtomView {
 
   resize(cssWidth: number, cssHeight: number, devicePixelRatio: number): void {
     if (this.disposed) return
-    const width = Math.max(0, cssWidth) || 0, height = Math.max(0, cssHeight) || 0, limit = this.renderer.capabilities.maxTextureSize
-    let ratio = devicePixelRatio > 0 && Number.isFinite(devicePixelRatio) ? devicePixelRatio : 1
-    ratio = Math.min(ratio, limit / Math.max(1, width, height))
+    this.wantedRatio = devicePixelRatio > 0 && Number.isFinite(devicePixelRatio) ? devicePixelRatio : 1
+    this.fitCanvas(Math.max(0, cssWidth) || 0, Math.max(0, cssHeight) || 0)
+  }
+
+  private fitCanvas(width = this.viewport.width, height = this.viewport.height): void {
+    const ratio = Math.min(this.wantedRatio, this.current.quality === 'fast' ? 1 : Infinity, this.renderer.capabilities.maxTextureSize / Math.max(1, width, height))
     if (width === this.viewport.width && height === this.viewport.height && ratio === this.ratio) return
     this.viewport = { width, height }
     this.ratio = ratio
@@ -169,6 +180,8 @@ export class AtomRenderer implements AtomView {
     this.targets.height = Math.max(1, Math.round(height * ratio))
     this.renderer.setSize(this.targets.width, this.targets.height, false)
     if (this.fitted && this.transition === null) { this.wantsFit = true }
+    // Things placed over the canvas have to move with it.
+    this.announce = true
     this.motion()
     // Resizing cleared the canvas. Observers run after animation frames, so waiting for the next one would show a blank.
     if (!this.lost) { cancelAnimationFrame(this.request); this.request = 0; this.tick(performance.now()) }
@@ -212,12 +225,17 @@ export class AtomRenderer implements AtomView {
     return atom < 0 ? null : { atom, position: storedAt(scene.frame.positions, atom) }
   }
 
+  locate(point: Vec3): readonly [number, number] | null {
+    const { width, height } = this.viewport
+    if (!this.visible || this.disposed) return null
+    const { elements: p } = this.aim(this.scene).projectionMatrix, [x, y, z] = toView(point, this.state.position, cameraAxes(this.state)), w = p[11]! * z + p[15]!
+    return w > 0 ? [((p[0]! * x + p[8]! * z + p[12]!) / w * 0.5 + 0.5) * width, (0.5 - (p[5]! * y + p[9]! * z + p[13]!) / w * 0.5) * height] : null
+  }
+
   project(atom: number): readonly [number, number] | null {
     const scene = this.refresh(), point = scene === null || !this.visible ? null : this.place(scene, atom)
-    if (scene === null || point === null) return null
-    const { elements: p } = this.aim(scene).projectionMatrix, [vx, vy, vz] = toView(point, this.state.position, cameraAxes(this.state)), w = p[11]! * vz + p[15]!
-    const x = ((p[0]! * vx + p[8]! * vz + p[12]!) / w * 0.5 + 0.5) * this.viewport.width, y = (0.5 - (p[5]! * vy + p[9]! * vz + p[13]!) / w * 0.5) * this.viewport.height
-    return w > 0 && x >= 0 && y >= 0 && x <= this.viewport.width && y <= this.viewport.height ? [x, y] : null
+    const at = point === null ? null : this.locate(point)
+    return at !== null && at[0] >= 0 && at[1] >= 0 && at[0] <= this.viewport.width && at[1] <= this.viewport.height ? at : null
   }
 
   async capture({ scale = 1, transparent }: { readonly scale?: number; readonly transparent?: boolean } = {}): Promise<Blob> {
@@ -236,9 +254,9 @@ export class AtomRenderer implements AtomView {
     try {
       const camera = this.aim(scene), look = this.lookOf(scene, this.ratio * factor, transparent)
       this.buildOverlay(scene, camera)
-      const tier = { scale: 1, taps: 16, occlusionScale: 1 }
+      const { tier } = this.governor.still(this.current.quality, this.ratio)
       if (this.canAverage) {
-        for (let sample = 0; sample < CAPTURE_SAMPLES; sample++) this.pipeline.accumulate(targets, tier, camera, look, sample)
+        for (let sample = 0; sample < CAPTURE_SAMPLES[isSimple(tier) ? 'simple' : 'full']; sample++) this.pipeline.accumulate(targets, tier, camera, look, sample)
         this.pipeline.present(targets.average, output, false)
       } else this.pipeline.quick(targets, tier, camera, look, output)
       await this.renderer.readRenderTargetPixelsAsync(output, 0, 0, targets.width, targets.height, pixels)
@@ -328,7 +346,7 @@ export class AtomRenderer implements AtomView {
   }
 
   /** The picture is changing, so speed matters more than detail for a moment. */
-  private motion(): void { this.movedAt = performance.now(); this.redraw() }
+  private motion(): void { this.movedAt = performance.now(); this.movement = true; this.redraw() }
 
   private redraw(): void {
     this.dirty = true
@@ -336,7 +354,9 @@ export class AtomRenderer implements AtomView {
   }
 
   private schedule(): void {
-    if (this.request === 0 && !this.disposed && !this.lost && this.visible) this.request = requestAnimationFrame(now => { this.request = 0; this.tick(now) })
+    if (this.request !== 0 || this.disposed || this.lost || !this.visible) return
+    this.requestedAt = performance.now()
+    this.request = requestAnimationFrame(now => { this.request = 0; this.waited = performance.now() - this.requestedAt; this.tick(now) })
   }
 
   private tick(now: number): void {
@@ -353,14 +373,16 @@ export class AtomRenderer implements AtomView {
     if (this.disposed || this.lost) return
     // Never queue more than the GPU can finish: input would lag behind the picture.
     if (this.inFlight > 1) { this.schedule(); return }
-    const moving = this.transition !== null || this.controls.active || performance.now() - this.movedAt < SETTLE_MS
+    const settle = Math.min(SETTLE_LIMIT_MS, Math.max(SETTLE_MS, this.governor.pace * 2.5))
+    const moving = this.movement || this.transition !== null || this.controls.active || performance.now() - this.movedAt < settle
     if (this.dirty) {
       this.dirty = false
+      this.movement = false
       this.sample = 0
       if (moving) {
         this.draw(true, null)
         clearTimeout(this.settle)
-        this.settle = setTimeout(() => { this.redraw() }, SETTLE_MS + 10)
+        this.settle = setTimeout(() => { this.redraw() }, settle + 10)
       }
     }
     if (moving) { if (this.transition !== null) this.schedule(); return }
@@ -383,6 +405,7 @@ export class AtomRenderer implements AtomView {
       this.pipeline.present(this.targets.average, null, sample < 3)
     }
     this.timing.scale = tier.scale
+    this.timing.taps = tier.taps
     this.timing.samples = sample === null ? 0 : sample + 1
     this.timing.frames++
     if (moving) {
@@ -394,7 +417,8 @@ export class AtomRenderer implements AtomView {
 
   private time(start: number, done: (gpuMs: number) => void): void {
     const { gl } = this, fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
-    if (fence === null) return
+    // Without a fence, the browser's own delay before drawing is the next best sign of a busy GPU.
+    if (fence === null) { done(this.waited); return }
     gl.flush()
     this.inFlight++
     const poll = (): void => {
@@ -403,10 +427,10 @@ export class AtomRenderer implements AtomView {
       if (status === gl.TIMEOUT_EXPIRED) { setTimeout(poll, 1); return }
       gl.deleteSync(fence)
       this.inFlight--
-      const now = performance.now(), ms = now - Math.max(start, this.lastFinish)
+      const now = performance.now(), ms = status === gl.WAIT_FAILED ? this.waited : now - Math.max(start, this.lastFinish)
       this.lastFinish = now
-      // A hidden or suspended page delays timers, which says nothing about the GPU.
-      if (document.hidden || ms > 1000) return
+      // A hidden page delays timers, which says nothing about the GPU.
+      if (document.hidden) return
       this.timing.gpuMs = ms
       done(ms)
     }

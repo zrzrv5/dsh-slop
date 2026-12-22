@@ -1,4 +1,4 @@
-import type { Representation, TrajectoryFormat, TrajectoryNotice } from '@dsh-slop/workbench-contract'
+import type { Quality, Representation, TrajectoryFormat, TrajectoryNotice } from '@dsh-slop/workbench-contract'
 import { formatCount } from './format.ts'
 import type { ViewerErrorCode } from './state.ts'
 
@@ -17,7 +17,10 @@ export interface Messages {
   readonly signIn: string
   readonly notice: (notice: TrajectoryNotice) => string
   readonly notices: (count: number) => string
+  readonly machine: string
+  readonly stepLabel: string
   readonly linkLost: string
+  readonly readingStopped: string
   readonly indexFailed: (source: string, message: string) => string
   readonly frameFailed: (frame: string) => string
   readonly contextLost: string
@@ -33,11 +36,11 @@ export interface Messages {
   readonly fps: (fps: number) => string
   readonly slow: (rate: number, fps: number) => string
   readonly timeline: string
+  readonly playback: string
   readonly frameNumber: string
   readonly sourceStart: (source: string) => string
   readonly controls: string
   readonly close: string
-  readonly resize: string
   readonly fit: string
   readonly copyImage: string
   readonly copied: string
@@ -50,6 +53,8 @@ export interface Messages {
   readonly display: string
   readonly representation: string
   readonly representations: Readonly<Record<Representation, string>>
+  readonly quality: string
+  readonly qualities: Readonly<Record<Quality, string>>
   readonly size: string
   readonly cell: string
   readonly wrap: string
@@ -116,7 +121,7 @@ const en: Messages = {
   notice: ({ code, source, step }) => {
     const at = step === undefined ? '' : ` ${formatCount(step)}`
     switch (code) {
-      case 'truncated': return `${source} is cut off${at === '' ? '' : ` after step${at}`}. All complete frames are shown.`
+      case 'truncated': return `${source} ends inside a frame${at === '' ? '' : ` after step${at}`}, for example because the run is still writing. All complete frames are shown.`
       case 'joined': return `${source} continues the run${at === '' ? '' : ` from step${at}`}.`
       case 'overlap-skipped': return `Repeated frames in ${source} are left out.`
       case 'assumed-elements': return `${source} does not name its elements, so they are assumed.`
@@ -124,8 +129,10 @@ const en: Messages = {
     }
   },
   notices: count => `${count} ${count === 1 ? 'note' : 'notes'}`,
+  machine: 'Machine', stepLabel: 'Step',
   linkLost: 'Connection lost. Loaded frames still work.',
-  indexFailed: (source, message) => `Reading ${source} stopped: ${message.replace(/[.。]?$/, '.')} Loaded frames still work.`,
+  readingStopped: 'Reading stopped early. Loaded frames still work.',
+  indexFailed: (source, message) => `Reading ${source} stopped: ${message.replace(/[.。]?$/, '.')}`,
   frameFailed: frame => `Frame ${frame} could not be read.`,
   contextLost: 'Graphics were interrupted. Restoring…',
   noWebgl: 'This browser cannot show 3D here, so this is a still picture. Turn on hardware acceleration, or try another browser.',
@@ -134,13 +141,14 @@ const en: Messages = {
   play: 'Play', pause: 'Pause', previous: 'Previous frame', next: 'Next frame', loop: 'Loop', speed: 'Speed',
   fps: fps => `${fps} fps`,
   slow: (rate, fps) => `Frames arrive slowly: ${rate} of ${fps} fps shown, the rest are skipped.`,
-  timeline: 'Timeline', frameNumber: 'Frame',
+  timeline: 'Timeline', playback: 'Playback', frameNumber: 'Frame',
   sourceStart: source => `${source} starts here`,
-  controls: 'Controls', close: 'Close', resize: 'Resize controls', fit: 'Fit to view',
+  controls: 'Controls', close: 'Close', fit: 'Fit to view',
   copyImage: 'Copy image', copied: 'Image copied', saved: 'Image saved', copyFailed: 'The image could not be copied',
   species: 'Species', showAll: 'Show all',
   showSpecies: label => `Show ${label}`, colorOf: label => `Colour of ${label}`,
   display: 'Display', representation: 'Style', representations: { spheres: 'Spheres', 'ball-and-stick': 'Ball and stick', points: 'Points' },
+  quality: 'Quality', qualities: { auto: 'Automatic', high: 'Best', fast: 'Fast' },
   size: 'Size', cell: 'Cell', wrap: 'Wrap atoms',
   slice: 'Slice', sliceOn: 'Show a slice', axis: 'Along', from: 'From', to: 'To',
   view: 'View', viewAlong: axis => `View along ${axis}`,
@@ -180,7 +188,7 @@ const zh: Messages = {
   notice: ({ code, source, step }) => {
     const at = step === undefined ? undefined : formatCount(step)
     switch (code) {
-      case 'truncated': return `${source} ${at === undefined ? '' : `在第 ${at} 步之后`}被截断，已显示所有完整的帧。`
+      case 'truncated': return `${source} 在一帧中间结束${at === undefined ? '' : `（第 ${at} 步之后）`}，可能是模拟仍在写入。已显示所有完整的帧。`
       case 'joined': return `${source} ${at === undefined ? '' : `从第 ${at} 步`}接续前面的运行。`
       case 'overlap-skipped': return `已略去 ${source} 中重复的帧。`
       case 'assumed-elements': return `${source} 没有写明元素，此处为推定。`
@@ -188,8 +196,10 @@ const zh: Messages = {
     }
   },
   notices: count => `${count} 条说明`,
+  machine: '机器', stepLabel: '步数',
   linkLost: '连接已断开，已加载的帧仍可查看。',
-  indexFailed: (source, message) => `读取 ${source} 时中止：${message.replace(/[.。]?$/, '。')}已加载的帧仍可查看。`,
+  readingStopped: '读取提前中止，已加载的帧仍可查看。',
+  indexFailed: (source, message) => `读取 ${source} 时中止：${message.replace(/[.。]?$/, '。')}`,
   frameFailed: frame => `无法读取第 ${frame} 帧。`,
   contextLost: '图形显示中断，正在恢复…',
   noWebgl: '此浏览器无法在这里显示 3D，因此显示静态图。请开启硬件加速，或换用其他浏览器。',
@@ -198,13 +208,14 @@ const zh: Messages = {
   play: '播放', pause: '暂停', previous: '上一帧', next: '下一帧', loop: '循环', speed: '速度',
   fps: fps => `${fps} fps`,
   slow: (rate, fps) => `帧到达较慢：显示 ${rate} / ${fps} fps，其余跳过。`,
-  timeline: '时间轴', frameNumber: '帧',
+  timeline: '时间轴', playback: '播放', frameNumber: '帧',
   sourceStart: source => `${source} 从这里开始`,
-  controls: '控制', close: '关闭', resize: '调整控制面板大小', fit: '适应窗口',
+  controls: '控制', close: '关闭', fit: '适应窗口',
   copyImage: '复制图片', copied: '图片已复制', saved: '图片已保存', copyFailed: '无法复制图片',
   species: '元素', showAll: '全部显示',
   showSpecies: label => `显示 ${label}`, colorOf: label => `${label} 的颜色`,
   display: '显示', representation: '样式', representations: { spheres: '球', 'ball-and-stick': '球棍', points: '点' },
+  quality: '画质', qualities: { auto: '自动', high: '最佳', fast: '快速' },
   size: '大小', cell: '晶胞', wrap: '原子折回晶胞',
   slice: '切片', sliceOn: '只显示切片', axis: '方向', from: '从', to: '到',
   view: '视角', viewAlong: axis => `沿 ${axis} 方向观察`,

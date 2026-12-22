@@ -58,15 +58,23 @@ A page opens trajectories over one WebSocket with the same admission as the othe
 
 A request names a file on a saved Machine (`MachinePath`) or on the Host (`HostPath`). For the Host it carries only the Session's id and a path. The Host asks DSH for that Session's workspace; it never takes one from the browser or from tool arguments, and refuses a Session that is not open. The real path must lie inside the real workspace on every access, so a link that leads out is refused, and only ordinary files are opened, for reading. This works while Machine is off. On the Host a file is opened from Chat only: DSH's own file tree has no entry for the viewer.
 
+## Viewer
+
+The model gets the screen. One line names the file and its format. Pressing it opens the Data section of the controls, which holds Machine, atoms, cell, parts and notes. Only a lost connection, a reading that stopped or a failed frame puts a message over the model. A file that ends inside a frame is normal while a run is writing, so it is a note, marked by a dot on the name.
+
+- **Cell.** The lengths of a, b and c stand beside the outline of the cell and belong to the Cell switch. An edge that is short on screen, points at the viewer or has no room beside it gets none. Angles are in the Data section. A copied image contains the same labels.
+- **Another client.** When the page replaces the client of an open viewer or figure, for example because a run has written more, the frame, camera, settings and selection stay. A shorter trajectory shows its last frame. A different file needs a new component `key`.
+- **Quality.** Automatic, Best or Fast is chosen in the controls and kept in `localStorage`, because it depends on the device and not on the Host. It also holds for Chat. Fast draws atoms in one pass at one pixel per CSS pixel, without occlusion or accumulation. Automatic lowers resolution and occlusion while frames come late because of the GPU, and ends at the shading of Fast. It returns to a level that failed only after a growing number of frames and gives up after three failures, so the picture does not flicker. Time comes from `fenceSync`, or from the pace of frames where that fails, never from timer queries.
+
 ## Chat
 
 `slop_structure_view` shows one frame to the person. The Agent gets what opening the frame gives anyway: atom counts, cell, frames found and routine notices as codes. It computes nothing more; the Agent does its own analysis when it needs numbers. No picture goes to the model and the Host renders nothing. The tool never says that a structure is correct or that somebody looked at it.
 
 The card is a node of its own in the conversation, not a row in `tool.call.toolview`: DSH folds the tool rows of a finished turn, and the card has to stay visible. The tool call keeps its ordinary row.
 
-The card is a picture, a title and one line with the atom count and the count per type. Icon buttons open the sidebar and the folder; the folder's label names the Machine and path. At rest it is at most 240 px high on a phone and 300 px on a desktop, and that place is kept while it loads. In 3D it may take 45% of the visible Chat. One more line appears only when the picture would mislead or is missing: file replaced, unreadable or not connected.
+The card is a picture, a title and one line with the atom count and the count per type. Icon buttons open the sidebar and the folder; the folder's label names the Machine and path. The picture is 160 px high in a narrow Chat, 200 px in a wider one and 120 px where little height is left, for example above a keyboard. That place is kept while the card loads. In 3D the card may take 45% of the visible Chat, and it shrinks again when 3D stops. One more line appears only when the picture would mislead or is missing: file replaced, unreadable or not connected.
 
-The card opens its file when it comes near the screen and draws a still image. WebGL starts only after a click. Browsers limit live WebGL contexts, so at most one Chat viewer is live and leaving it disposes the context. The card keeps the snapshot it was made from, so it shows the same frames when the file has grown.
+The card opens its file when it comes near the screen and draws a still image. WebGL starts only when the picture is pressed. Browsers limit live WebGL contexts, so at most one Chat viewer is live and leaving it disposes the context. The card keeps the snapshot it was made from, so it shows the same frames when the file has grown.
 
 ## Layouts to support
 

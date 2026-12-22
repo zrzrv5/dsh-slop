@@ -1,4 +1,4 @@
-import type { Cell, TrajectoryProgress } from '@dsh-slop/workbench-contract'
+import type { Cell, TrajectoryHeader, TrajectoryProgress } from '@dsh-slop/workbench-contract'
 
 const grouped = new Intl.NumberFormat('en-US')
 export const formatCount = (value: number): string => grouped.format(value)
@@ -31,11 +31,6 @@ export function cellParameters(cell: Cell): { readonly lengths: Vector; readonly
   return { lengths: [Math.hypot(...a), Math.hypot(...b), Math.hypot(...c)], angles: [angle(b, c), angle(a, c), angle(a, b)] }
 }
 
-/** `89.7 × 89.7 × 89.7 Å` */
-export function formatCell(cell: Cell, unit: string): string {
-  return `${cellParameters(cell).lengths.map(length => length.toFixed(1)).join(' × ')}${unit === '' ? '' : ` ${unit}`}`
-}
-
 export interface FrameTotal {
   /** Frames the timeline spans, never fewer than are indexed. */
   readonly span: number
@@ -60,5 +55,8 @@ export function splitName(name: string): readonly [string, string] {
   const tail = Math.min(14, Math.floor(name.length / 2))
   return [name.slice(0, name.length - tail), name.slice(name.length - tail)]
 }
+
+/** Shown after a length; nothing when the file's unit is unknown. */
+export const unitText = (lengthUnit: TrajectoryHeader['lengthUnit']): string => lengthUnit === 'angstrom' ? 'Å' : ''
 
 export const baseName = (path: string): string => path.slice(path.lastIndexOf('/') + 1) || path

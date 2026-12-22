@@ -34,6 +34,9 @@ export interface PlayerOptions {
 /** Nothing more will be indexed, whether the end was reached or reading stopped early. */
 const settled = (progress: TrajectoryProgress): boolean => progress.complete || progress.failure !== undefined
 
+/** Frames per second on offer. */
+export const SPEEDS: readonly number[] = [1, 2, 5, 10, 15, 24, 30, 60]
+
 const AHEAD = 12, BEHIND = 4
 /** Longest step the clock takes at once, so returning to a hidden tab does not jump. */
 const MAX_TICK = 250
@@ -43,7 +46,7 @@ const MAX_TICK = 250
  * The clock never waits for data. When frames arrive too slowly it asks for every n-th one instead.
  */
 export class TrajectoryPlayer {
-  readonly #client: TrajectoryClient
+  readonly client: TrajectoryClient
   readonly #cache: FrameCache
   readonly #maxRequests: number
   readonly #now: () => number
@@ -67,7 +70,7 @@ export class TrajectoryPlayer {
   #disposed = false
 
   constructor(client: TrajectoryClient, options: PlayerOptions = {}) {
-    this.#client = client
+    this.client = client
     this.#cache = new FrameCache(options.maxBytes ?? 192 * 1024 * 1024)
     this.#maxRequests = options.maxRequests ?? 4
     this.#now = options.now ?? (() => performance.now())
@@ -89,6 +92,8 @@ export class TrajectoryPlayer {
     return () => { this.#listeners.delete(listener) }
   }
   readonly getSnapshot = (): PlayerSnapshot => this.#snapshot
+  /** The frame asked for, also while it is not indexed yet. */
+  get destination(): number { return this.#goal ?? this.#snapshot.target }
 
   play(): void {
     if (this.#disposed || this.#snapshot.playing || this.#last() < 1) return
@@ -280,7 +285,7 @@ export class TrajectoryPlayer {
   #request(index: number): void {
     const controller = new AbortController(), startedAt = this.#now()
     this.#requests.set(index, controller)
-    this.#client.frame(index, controller.signal).then(
+    this.client.frame(index, controller.signal).then(
       frame => { if (!controller.signal.aborted) this.#onFrame(index, frame, this.#now() - startedAt) },
       () => { if (!controller.signal.aborted) this.#onFailure(index) },
     )
@@ -300,7 +305,7 @@ export class TrajectoryPlayer {
   #onFailure(index: number): void {
     this.#requests.delete(index)
     // A dropped connection is reported once, by the link; the frame is asked for again when it returns.
-    if (this.#client.link === 'lost') return
+    if (this.client.link === 'lost') return
     this.#failed.add(index)
     this.#failuresInRow += 1
     if (this.#snapshot.playing && this.#failuresInRow >= 3) { this.pause(); this.#emit({ failed: index }) }

@@ -11,51 +11,46 @@
 /* Floating chrome covers only its own shapes, so the model can be dragged everywhere else. */
 .top, .side, .bottom { position: absolute; display: flex; flex-direction: column; pointer-events: none; }
 .top > *, .side > *, .bottom > * { pointer-events: auto; }
-.top { top: 12px; left: 12px; right: 68px; align-items: flex-start; gap: 8px; }
-.side { top: 12px; right: 12px; align-items: flex-end; gap: 10px; }
+.top { top: 12px; left: 14px; right: 126px; align-items: flex-start; gap: 6px; }
+.side { top: 4px; right: 6px; align-items: flex-end; gap: 2px; }
 .bottom { bottom: 12px; left: 12px; right: 12px; align-items: center; gap: 8px; container: stv-bottom / inline-size; }
 
-.info, .tools, .selection, .statusLine > p, .legend button, .gizmo {
-  border: 1px solid var(--stv-line); background: var(--stv-chrome); box-shadow: var(--stv-shadow);
-  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
-}
-.info { max-width: min(100%, 460px); padding: 8px 12px; border-radius: 12px; }
-.title { display: flex; align-items: center; min-width: 0; font-size: 13px; font-weight: 600; line-height: 20px; white-space: pre; }
-.title > span:first-of-type { overflow: hidden; text-overflow: ellipsis; }
-.title > span + span { flex: none; }
-.title small { margin-left: 6px; color: var(--stv-text-2); font: 500 11px var(--stv-mono); }
-.link { flex: none; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: var(--dsw-alias-state-success-primary, #22c55e); }
-.link[data-link='lost'] { background: none; box-shadow: inset 0 0 0 2px var(--stv-warn); }
-/* Each separator sits before its item, and the ones that start a line are clipped away. */
-.facts { margin-left: -20px; clip-path: inset(0 0 0 20px); display: flex; flex-wrap: wrap; color: var(--stv-text-2); font: 11px/17px var(--stv-mono); font-variant-numeric: tabular-nums; }
-.facts > span { position: relative; padding-left: 20px; overflow-wrap: anywhere; }
-.facts > span::before { content: '·'; position: absolute; left: 7px; }
+.selection, .statusLine > p { border: 1px solid var(--stv-line); background: var(--stv-chrome); box-shadow: var(--stv-shadow); }
+/* Without a box: text and icons stand on a halo of the page's colour. */
+/* Atoms fade a little behind the name and tools. */
+.viewport::after { content: ''; position: absolute; inset: 0 0 auto; height: 88px; background: linear-gradient(color-mix(in srgb, var(--stv-bg) 82%, transparent) 40%, transparent); pointer-events: none; }
+.title, .legend, .lengths { text-shadow: var(--stv-halo); }
+.tools svg, .gizmo { filter: drop-shadow(0 0 1.5px var(--stv-bg)) drop-shadow(0 0 1.5px var(--stv-bg)); }
+.title { max-width: 100%; font-size: 13px; font-weight: 600; line-height: 20px; }
+.title, .title button { display: flex; align-items: center; min-width: 0; white-space: pre; }
+.title button { min-height: 28px; margin: -4px -6px; padding: 0 6px; border-radius: 6px; font-weight: 600; text-shadow: inherit; }
+.title button:hover > span { text-decoration: underline; text-decoration-color: var(--stv-text-2); text-underline-offset: 3px; }
+.title span:first-of-type { overflow: hidden; text-overflow: ellipsis; }
+.title span + span { flex: none; }
+.title small { flex: none; color: var(--stv-text-2); font-size: 12px; font-weight: 400; }
+.title small::before { content: ' · '; }
+.title i { flex: none; width: 5px; height: 5px; margin-left: 7px; border-radius: 50%; background: var(--stv-text-2); }
+.reading { position: absolute; inset: 0 0 auto; }
+.reading > div > span { position: absolute; clip-path: inset(50%); }
+.reading > div > div { height: 2px; border-radius: 0; }
 .progress { width: 100%; }
-.info .progress { margin-top: 6px; }
 .progress > div { height: 3px; overflow: hidden; border-radius: 2px; background: var(--stv-fill-2); }
 .progress i { display: block; height: 100%; border-radius: 2px; background: var(--stv-accent); transition: width .12s linear; }
 .progress > span { display: block; margin-top: 4px; color: var(--stv-text-2); font: 11px/16px var(--stv-mono); font-variant-numeric: tabular-nums; }
-.notices { margin-top: 2px; font-size: 12px; line-height: 18px; }
-.notices summary { display: inline-flex; align-items: center; gap: 4px; min-height: 22px; border-radius: 4px; color: var(--stv-text-2); cursor: pointer; list-style: none; }
-.notices summary::-webkit-details-marker { display: none; }
-.notices summary svg:first-child:not(:last-child) { color: var(--stv-warn); }
-.notices summary svg:last-child { transition: transform .16s; }
-.notices[open] summary svg:last-child { transform: rotate(180deg); }
-.notices p { margin-top: 2px; overflow-wrap: anywhere; }
-
-.legend { display: flex; max-width: 100%; gap: 6px; margin: -4px; padding: 4px; overflow-x: auto; scrollbar-width: none; mask: linear-gradient(90deg, transparent, #000 4px calc(100% - 18px), transparent); }
+.legend { display: flex; max-width: 100%; gap: 2px; margin: -4px -9px; padding: 4px; overflow-x: auto; scrollbar-width: none; mask: linear-gradient(90deg, transparent, #000 4px calc(100% - 18px), transparent); }
 .legend::after { content: ''; flex: 0 0 8px; }
 .legend::-webkit-scrollbar { display: none; }
 .legend li { flex: none; }
-.legend button { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 8px; border-radius: 999px; box-shadow: none; font-size: 12px; font-weight: 500; }
+.legend button { display: flex; align-items: center; gap: 5px; height: 24px; padding: 0 5px; border-radius: 6px; font-size: 12px; font-weight: 500; text-shadow: inherit; }
+.legend button:hover { background: var(--stv-fill); }
 .legend i, .selection i { flex: none; width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 14%); }
-.legend button span { color: var(--stv-text-2); font: 11px var(--stv-mono); }
 .legend button[aria-checked='false'] { color: var(--stv-text-2); text-decoration: line-through; }
 .legend button[aria-checked='false'] i { opacity: .3; }
 
-.tools { display: flex; flex-direction: column; gap: 2px; padding: 3px; border-radius: 13px; }
+.tools { display: flex; }
+.tools button { color: var(--stv-text); }
 
-.gizmo { position: relative; width: 66px; height: 66px; border-radius: 50%; box-shadow: none; }
+.gizmo { position: relative; width: 66px; height: 66px; }
 .gizmo svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .gizmo line { stroke-width: 2; stroke-linecap: round; }
 .gizmo button { position: absolute; top: 50%; left: 50%; display: grid; place-items: center; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: var(--stv-axis); color: #fff; font: 700 9px/1 var(--stv-sans); }
@@ -65,6 +60,9 @@
 .gizmo [data-axis='y'] { --stv-axis: #2f9e6b; stroke: #2f9e6b; }
 .gizmo [data-axis='z'] { --stv-axis: #3b7de0; stroke: #3b7de0; }
 
+.lengths { font: 11px/14px var(--stv-mono); color: var(--stv-text); }
+.lengths span { position: absolute; top: 0; left: 0; white-space: pre; }
+.lengths span[hidden] { display: none; }
 .marks { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .marks svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .marks line { stroke: var(--stv-text); stroke-width: 1.5; stroke-dasharray: 5 4; }
@@ -101,17 +99,17 @@
 .message button.primary { height: var(--stv-control); margin-top: 12px; padding: 0 16px; border-radius: 8px; background: var(--stv-accent); color: var(--stv-on-accent); font-weight: 500; }
 
 @container stv-stage (max-height: 359px) { .gizmo { display: none; } }
-@container stv-stage (max-height: 299px) { .legend, .notices { display: none; } .bottom { bottom: 8px; } .top, .side { top: 8px; } }
+@container stv-stage (max-height: 299px) { .legend { display: none; } .bottom { bottom: 8px; } .top { top: 8px; } }
 @media (pointer: coarse) {
-  .top { right: 74px; }
+  .top { right: 140px; }
+  .title button { min-height: 44px; margin-block: -12px; }
   /* Too small to press; the controls hold the same views. Drags pass through to the model. */
   .side > .gizmo { pointer-events: none; }
-  .legend button { height: 36px; }
+  .legend button { height: 36px; min-width: 44px; padding: 0 7px; }
   .legend li { position: relative; }
   .legend button::after { content: ''; position: absolute; inset: -4px 0; }
-  .notices summary { min-height: 44px; }
   .statusLine button { min-height: 44px; margin-block: -13px; }
   .selection button.clear { top: 0; right: 0; width: 44px; height: 44px; }
   .selection { padding-right: 48px; }
 }
-@media (prefers-reduced-motion: reduce) { .progress i, .notices summary svg:last-child { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .progress i { transition: none; } }

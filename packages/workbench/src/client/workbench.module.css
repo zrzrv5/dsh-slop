@@ -53,17 +53,20 @@
 .editor { flex: 1 1 auto; min-height: 0; overflow: hidden; }
 
 /* A structure in Chat: a picture, a title and one line. Its place is kept from the start, so the Chat does not jump. */
-.card { --stv-figure-height: 208px; box-sizing: border-box; width: 100%; max-width: 640px; margin: 8px 0 12px; color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 20px; }
+.card { container: slop-card / inline-size; box-sizing: border-box; width: 100%; max-width: 640px; margin: 8px 0 12px; color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 20px; }
 .card *, .cardNotice * { box-sizing: border-box; }
 .card figure { margin: 0; }
 .card button { font: inherit; }
 .card button:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: 1px; }
-/* 3D may take almost half of the visible Chat, and gives it back when it stops. */
-.card:has([data-live]) { --stv-figure-height: clamp(148px, calc(var(--slop-chat-height, 0px) * .45 - 56px), 360px); }
+/* The viewer package draws the picture in this height. */
+.card > * { --stv-figure-height: 200px; }
+@container slop-card (max-width: 480px) { .card > * { --stv-figure-height: 160px; } }
+/* 3D may take 45% of the visible Chat, with the 48px below the picture. */
+.card figure [data-live] { height: max(var(--stv-figure-height), min(75cqi, calc(var(--slop-chat-height, 0px) * .45 - 48px))); }
+.card figcaption p:first-child, .cardText p { overflow: hidden; margin: 0; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .cardSpace { height: var(--stv-figure-height); border: .5px solid var(--dsw-alias-border-l3); border-radius: 12px; }
-.cardText { display: flex; gap: 8px; align-items: flex-start; padding: 8px 2px 0; }
+.cardText { display: flex; gap: 8px; align-items: flex-start; padding: 6px 2px 0; }
 .cardText > div { flex: 1 1 0; min-width: 0; }
-.cardText p { overflow: hidden; margin: 0; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .cardAction { display: grid; flex: none; place-items: center; width: 32px; height: 32px; padding: 0; color: var(--dsw-alias-label-secondary); background: none; border: 0; border-radius: 8px; cursor: pointer; }
 .cardAction:hover { color: var(--dsw-alias-label-primary); background: var(--dsw-alias-interactive-bg-hover); }
 .counts { display: flex; overflow: hidden; flex-wrap: wrap; height: 18px; color: var(--dsw-alias-label-secondary); font: 12px/18px var(--ds-font-family-code); font-variant-numeric: tabular-nums; }
@@ -104,4 +107,4 @@
   .path { height: 40px; font-size: 16px; }
 }
 
-@media (max-width: 600px) { .card { --stv-figure-height: 148px; } }
+@media (max-height: 520px) { .card > * { --stv-figure-height: 120px; } }

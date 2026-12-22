@@ -99,9 +99,8 @@ function Picture({ t, trajectory, module, card, actions, locale, face, signIn, o
   // The counts belong to the picture: after a replacement they come from the new file.
   const now = state.phase === 'ready' && state.replaced ? state.client.header.topology : undefined
   const summary = now === undefined ? <Counts t={t} atoms={view.atomCount} types={view.types} /> : <Counts t={t} atoms={now.atomCount} types={countTypes(now)} />
-  const extras = { summary, actions }
   return <>
-    <TrajectoryFigure source={sourceOf(state)} name={name} frame={view.frame - 1} {...(caption === undefined ? {} : { caption })} {...extras}
+    <TrajectoryFigure source={sourceOf(state)} name={name} frame={view.frame - 1} {...(caption === undefined ? {} : { caption })} summary={summary} actions={actions}
       createAtomView={createAtomView} locale={locale} onRetry={reload} onOpenInSidebar={onOpen} />
     {state.phase === 'ready' && (state.changed || state.replaced) && <p className={css.cardChanged} role="status">
       <span>{t(state.changed ? 'card.changed' : 'card.replaced')}</span>

@@ -1,7 +1,8 @@
 /** Things drawn over the canvas that follow the camera, and the readout of selected atoms. */
-import type { AtomView, MeasureDistance, Topology, ViewDirection } from '@dsh-slop/workbench-contract'
-import { useLayoutEffect, useRef, type ReactElement } from 'react'
+import type { AtomView, Cell, MeasureDistance, Topology, ViewDirection } from '@dsh-slop/workbench-contract'
+import { useLayoutEffect, useRef, type ReactElement, type RefObject } from 'react'
 import { cameraAxes } from './camera.ts'
+import { CellLabeler, paintLabels, withoutLabelRoom, type CellLabel } from './cell-labels.ts'
 import { IconButton } from './controls.tsx'
 import { decimalsFor, distanceError } from './format.ts'
 import { usePlayer } from './hooks.ts'
@@ -46,6 +47,43 @@ export function Gizmo({ view, onLook }: { readonly view: AtomView; readonly onLo
       ))}
     </div>
   )
+}
+
+/** Filled by `paintLabels`. The Data section has the same numbers as text. */
+export const LabelSpans = (): ReactElement => <div className={css.lengths} aria-hidden="true"><span hidden /><span hidden /><span hidden /></div>
+
+const sameCell = (a: Cell | undefined, b: Cell | undefined): boolean =>
+  a === b || (a !== undefined && b !== undefined && a.vectors.every((value, i) => value === b.vectors[i]) && a.origin.every((value, i) => value === b.origin[i]))
+
+/** The lengths of the cell beside its edges. They follow the camera, and the frame when its cell differs. */
+export function CellLabels({ view, player, unit, shown }: { readonly view: AtomView; readonly player: TrajectoryPlayer; readonly unit: string; /** Receives what is on screen, for a copied image. */ readonly shown?: RefObject<readonly CellLabel[]> }): ReactElement {
+  const root = useRef<HTMLDivElement>(null), drawn = useRef<Cell>(undefined)
+  useLayoutEffect(() => {
+    const names = root.current?.querySelector('div')
+    if (root.current === null || names == null) return
+    const element = root.current, labeler = new CellLabeler()
+    const { frame: first } = player.getSnapshot()
+    // A new player has no frame yet, while the old picture is still up.
+    if (first !== undefined) drawn.current = first.cell
+    const update = (): void => {
+      const cell = drawn.current, labels = cell === undefined ? [] : labeler.place(cell, point => view.locate(point), { width: element.clientWidth, height: element.clientHeight, insets: withoutLabelRoom(view.style.insets) }, unit)
+      if (shown !== undefined) shown.current = labels
+      paintLabels(names, labels)
+    }
+    const onFrame = (): void => {
+      const { frame } = player.getSnapshot()
+      if (frame === undefined || sameCell(frame.cell, drawn.current)) return
+      drawn.current = frame.cell
+      update()
+    }
+    update()
+    const offs = [view.on('camera', update), player.subscribe(onFrame)]
+    return () => {
+      for (const off of offs) off()
+      if (shown !== undefined) shown.current = []
+    }
+  }, [view, player, unit, shown])
+  return <div className={css.marks} ref={root}><LabelSpans /></div>
 }
 
 export interface SelectionProps {

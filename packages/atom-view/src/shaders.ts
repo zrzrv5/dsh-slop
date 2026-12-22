@@ -16,6 +16,12 @@ bool clipped(vec3 p) { float f = dot(uClipPlane, vec4(p, 1.)); return f < uClipR
 vec4 look(float species) { return texelFetch(uPalette, ivec2(int(species), 0), 0); }
 float pixelsAt(float z) { return uPerspective ? uPixels / max(1e-3, -z) : uPixels; }
 const vec4 NOWHERE = vec4(2., 2., 2., 1.);
+#ifdef SIMPLE
+flat out float vFog; uniform float uFogStart, uFogEnd, uFogAmount;
+void fogAt(float z) { vFog = clamp((-z - uFogStart) / max(1e-3, uFogEnd - uFogStart), 0., 1.) * uFogAmount; }
+#else
+void fogAt(float z) {}
+#endif
 `
 
 const OUTPUT = `
@@ -24,6 +30,15 @@ uniform mat4 projectionMatrix; uniform bool uPerspective;
 #ifdef PICK
 layout(location=0) out vec4 oId;
 void surface(vec3 color, vec3 normal, int id) { oId = vec4(float(id & 255), float(id >> 8 & 255), float(id >> 16 & 255), 255.) / 255.; }
+#elif defined(SIMPLE)
+layout(location=0) out vec4 oColor;
+flat in float vFog; uniform vec3 uFog;
+// One light from the upper left and darker rims, straight in display colours: the look of the full shading without its extra passes.
+void surface(vec3 color, vec3 n, int id) {
+  float lit = max(0., dot(n, vec3(-.408, .561, .720)));
+  vec3 shown = color * (.46 + .62 * lit) * (.66 + .34 * n.z) + smoothstep(.95, 1., lit) * .14;
+  oColor = vec4(mix(shown, uFog, vFog), 1.);
+}
 #else
 layout(location=0) out vec4 oColor;
 layout(location=1) out vec4 oNormal;
@@ -62,7 +77,7 @@ void main() {
   gl_Position = NOWHERE;
   if (radius <= 0. || clipped(p)) return;
   vec3 c = (viewMatrix * vec4(p, 1.)).xyz;
-  vCenter = c; vColor = style.rgb; vRadius = radius; vId = gl_InstanceID; vFlat = ${FLATTEN};
+  vCenter = c; vColor = style.rgb; vRadius = radius; vId = gl_InstanceID; vFlat = ${FLATTEN}; fogAt(c.z);
   if (uPerspective) {
     float d = length(c);
     if (d <= radius || c.z > 0.) return;
@@ -89,21 +104,37 @@ void main() {
 export const POINT_VERTEX = `${PLACEMENT}
 in vec3 position; in float species;
 flat out vec3 vColor; flat out float vFlat; flat out int vId;
+#ifdef BALL
+flat out vec2 vBall;
+#endif
 void main() {
   vec4 style = look(species); vec3 p = wrapped(position); float radius = style.a * uRadiusScale;
   gl_Position = NOWHERE; gl_PointSize = 1.;
   if (radius <= 0. || clipped(p)) return;
   vec3 c = (viewMatrix * vec4(p, 1.)).xyz;
-  vColor = style.rgb; vId = gl_VertexID; vFlat = ${FLATTEN};
+  vColor = style.rgb; vId = gl_VertexID; vFlat = ${FLATTEN}; fogAt(c.z);
   gl_Position = projectionMatrix * vec4(c, 1.);
+#ifdef BALL
+  vBall = vec2(c.z, radius);
+  // The near side again, for the early depth test.
+  vec4 near = projectionMatrix * vec4(0., 0., min(c.z + radius, -1e-3), 1.);
+  gl_Position.z = near.z / near.w * gl_Position.w;
+#endif
   gl_PointSize = max(1.5, 2. * radius * pixelsAt(c.z));
 }`
 
-export const POINT_FRAGMENT = `${OUTPUT}
+export const POINT_FRAGMENT = `${EXTENSION}${OUTPUT}
 flat in vec3 vColor; flat in float vFlat; flat in int vId;
+#ifdef BALL
+${DEPTH}
+flat in vec2 vBall;
+#endif
 void main() {
   vec2 q = vec2(gl_PointCoord.x, 1. - gl_PointCoord.y) * 2. - 1.; float d = dot(q, q);
   if (d > 1.) discard;
+#ifdef BALL
+  gl_FragDepth = depthOf(vBall.x + sqrt(1. - d) * vBall.y);
+#endif
   surface(vColor, normalize(mix(vec3(q, sqrt(1. - d)), vec3(0., 0., 1.), vFlat)), vId);
 }`
 
@@ -139,7 +170,7 @@ void main() {
   if (uPerspective && p.z > -1e-3) return;
   vAcross = vec2(t, corner.y); vStart = start; vAxis = axis; vSide = side; vFront = front; vLength = size;
   vColorA = a.rgb; vColorB = cut ? a.rgb : b.rgb;
-  vFlat = smoothstep(1.6, .6, uBondRadius * pixelsAt(start.z));
+  vFlat = smoothstep(1.6, .6, uBondRadius * pixelsAt(start.z)); fogAt(start.z);
   gl_Position = projectionMatrix * vec4(p, 1.);
 }`
 

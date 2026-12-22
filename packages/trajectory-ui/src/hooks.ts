@@ -1,11 +1,34 @@
-import { useEffect, useState, useSyncExternalStore, type RefObject } from 'react'
-import type { PlayerSnapshot, TrajectoryPlayer } from './player.ts'
+import type { TrajectoryClient } from '@dsh-slop/workbench-contract'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { TrajectoryPlayer, type PlayerOptions, type PlayerSnapshot } from './player.ts'
 import type { Theme } from './state.ts'
 
 /** One value from the player; the component renders again only when that value changes. */
 export function usePlayer<T>(player: TrajectoryPlayer, select: (snapshot: PlayerSnapshot) => T): T {
   const read = (): T => select(player.getSnapshot())
   return useSyncExternalStore(player.subscribe, read, read)
+}
+
+/**
+ * A player for `client`, or none without one. When another client takes its place, for example because the run has written more,
+ * the new player goes on from the same frame. The old one is returned, without moving any more, until the new one exists.
+ */
+export function useClientPlayer(client: TrajectoryClient | undefined, options: PlayerOptions): TrajectoryPlayer | undefined {
+  const [player, setPlayer] = useState<TrajectoryPlayer>(), first = useRef(options), left = useRef<{ readonly options: PlayerOptions; readonly playing: boolean }>(undefined)
+  useLayoutEffect(() => { first.current = options })
+  const { maxBytes } = options
+  useEffect(() => {
+    if (client === undefined) { left.current = undefined; setPlayer(undefined); return }
+    const next = new TrajectoryPlayer(client, { ...first.current, ...left.current?.options })
+    if (left.current?.playing === true && next.destination === next.getSnapshot().target) next.play()
+    setPlayer(next)
+    return () => {
+      const { fps, loop, playing } = next.getSnapshot()
+      left.current = { options: { startFrame: next.destination, fps, loop }, playing }
+      next.dispose()
+    }
+  }, [client, maxBytes])
+  return player
 }
 
 export interface Size { readonly width: number; readonly height: number }
