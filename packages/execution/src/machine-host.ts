@@ -29,6 +29,7 @@ import { NativeAuthFlow } from './native-auth-flow.ts'
 import { nativeConfigResolver } from './native-ssh-config.ts'
 import { nativeSftpTransfer } from './native-sftp-transfer.ts'
 import { MachineConnectionRuntime } from './connection-runtime.ts'
+import { createMachineIo, NativeChannels, OpenSshChannels, type MachineChannels, type MachineIo } from './remote-io/index.ts'
 import type { ConnectionProfileSource, SshConnectionProfile } from './types.ts'
 
 export class AuthorityMachineProfileSource implements ConnectionProfileSource {
@@ -108,8 +109,15 @@ export interface MachineHost {
   readonly machineService: MachineService
   readonly machineTransferService: MachineTransferService
   readonly connectionRuntime: MachineConnectionRuntime
+  /** Files and terminals on already-authenticated connections. */
+  readonly machineIo: MachineIo
   openAuthFlow(principal: PrincipalContext, signal?: AbortSignal): Promise<SlopAuthWebSocketSession>
   close(): Promise<void>
+}
+
+interface Transport {
+  readonly broker: SshBroker
+  readonly channels: MachineChannels
 }
 
 /** Construct only reusable SSH, protected authentication, and generic remote shell. */
@@ -138,13 +146,11 @@ export async function createMachineHost(options: CreateMachineHostOptions): Prom
   const native = sshBackend() === 'native'
     ? new NativeSshBroker(profiles, nativeConfigResolver(localDriver, options.cwd), authSeam, options.cwd)
     : undefined
-  const broker: SshBroker = native ?? new OpenSshBroker(
-    profiles,
-    processDriver,
-    controlSocketRoot(options.dataRoot),
-    options.cwd,
-    authSeam,
-  )
+  const openSshTransport = (): Transport => {
+    const openSsh = new OpenSshBroker(profiles, processDriver, controlSocketRoot(options.dataRoot), options.cwd, authSeam)
+    return { broker: openSsh, channels: new OpenSshChannels({ broker: openSsh, subprocess: options.subprocess, cwd: options.cwd, prepareCommand: sshPlatform.prepareCommand }) }
+  }
+  const { broker, channels } = native === undefined ? openSshTransport() : { broker: native, channels: new NativeChannels(native) }
   const dshAuth = native !== undefined
     ? new NativeAuthFlow(async (request, prompt) => await native.authenticate(machineIdSchema.parse(request.machineId), request.connectionIdentityDigest, prompt))
     : new DshAuthFlow(options.subprocess, async request => {
@@ -174,6 +180,7 @@ export async function createMachineHost(options: CreateMachineHostOptions): Prom
     prepareCommand: sshPlatform.prepareCommand,
     ...(native === undefined ? {} : { nativeTransfer: nativeSftpTransfer(native) }),
   })
+  const machineIo = createMachineIo(channels)
   const keepAlive = new AbortController()
   let renewing = false
   const keepAliveTimer = setInterval(() => {
@@ -188,6 +195,7 @@ export async function createMachineHost(options: CreateMachineHostOptions): Prom
     machineService,
     machineTransferService,
     connectionRuntime,
+    machineIo,
     openAuthFlow: async (principal, signal) => await requireAuthAdapter().openSocket(principal, signal),
     async close() {
       if (closed) return
@@ -195,6 +203,7 @@ export async function createMachineHost(options: CreateMachineHostOptions): Prom
       clearInterval(keepAliveTimer)
       keepAlive.abort()
       connectionRuntime.close()
+      await machineIo.close()
       await Promise.all([machineTransferService.close(), dshAuth.close(), processDriver.stopActive()])
       await broker.close()
       await processDriver.close()
