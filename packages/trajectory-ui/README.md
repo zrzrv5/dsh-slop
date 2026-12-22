@@ -26,15 +26,17 @@ import { TrajectoryFigure, TrajectoryViewer } from '@dsh-slop/trajectory-ui'
 
 - `source` is `empty`, `loading`, `error` or `ready`. Error codes are those of the Machine contract plus `unreadable` and `no-frames`.
 - The caller opens and closes the client. The components only subscribe to it.
-- Keep `source`'s client, `createAtomView` and `measureDistance` stable between renders. A new client or `createAtomView` starts a new view.
+- Keep `source`'s client, `createAtomView` and `measureDistance` stable between renders. A new client keeps the frame, camera, settings and selection, for example when a file has grown. Give a different file a new React `key`. A new `createAtomView` starts a new view.
 - `onStateChange` reports frame, camera and settings a moment after they change. Pass the same object back as `initialState`. A frame that is not indexed yet is reached once it is.
 - `onRetry` is called when opening fails or reading stops part-way.
+- A figure is as high as `--stv-figure-height`, by default 160 px in a narrow container and 200 px in a wider one. In 3D it grows to at most 45% of the visible height. `summary` replaces the line below its caption, and `actions` adds buttons beside the one that opens the sidebar.
+- The quality setting (Automatic, Best, Fast) is kept in this browser and holds for every viewer and figure.
 - One figure is live at a time. It frees its WebGL context when it leaves the screen or another figure starts.
 - Colours come from DSH's theme variables and follow `body[data-ds-dark-theme]`; `theme` overrides that. Styles are scoped and added to the page on import.
 
 Playback keeps time. When frames arrive too slowly, it skips some and shows the real rate. Frames are cached up to `cacheBytes` (192 MB in the viewer, 64 MB in a figure).
 
-The model is fitted into the area that the panels leave free. A figure keeps the place of its timeline free from the start, unless the file has one frame. When atoms are selected, the view fits again above their card, but only while nobody has moved the camera.
+The model is fitted into the area that the panels leave free. The lengths of a, b and c stand beside the outline of the cell and are hidden where there is no room. When atoms are selected, the view fits again above their card, but only while nobody has moved the camera.
 
 Keys, while the viewer has focus: Space plays, Left and Right step, Page Up and Page Down move ten frames, Home and End jump. Shift with arrows rotates, `+` and `-` zoom, `X` `Y` `Z` `0` set the view, `F` fits it, Escape clears the selection.
 
