@@ -7,7 +7,6 @@ import { NpyReader, type NpySet } from './npy-reader.ts'
 import { DecodePool } from './pool.ts'
 import { closeAll, type BaseReader, type Resources } from './reader.ts'
 import { StreamReader } from './stream-reader.ts'
-import { summarize, type SummarizeStructure } from './summary.ts'
 import { ByteCache } from './tasks.ts'
 
 export interface TrajectoryLimits {
@@ -22,7 +21,6 @@ export interface TrajectoryLimits {
 
 export interface TrajectoryOpener {
   readonly open: OpenTrajectory
-  readonly summarizeStructure: SummarizeStructure
   /** Stop idle threads. Readers must be closed first. */
   close(): Promise<void>
 }
@@ -39,7 +37,6 @@ export function createTrajectoryOpener(limits: TrajectoryLimits = {}): Trajector
     nextId: () => String(++count),
   }
   return {
-    summarizeStructure: (topology, frame, options) => summarize(pool, topology, frame, options),
     close: () => pool.close(),
     async open(sources, options = {}) {
       try {

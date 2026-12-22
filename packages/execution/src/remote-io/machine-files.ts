@@ -69,11 +69,11 @@ export class SftpMachineFiles implements MachineFiles {
     })
   }
 
-  async stat(target: MachinePath, signal?: AbortSignal) {
+  async stat(target: MachinePath, signal?: AbortSignal, { brief = false }: { readonly brief?: boolean } = {}) {
     return await this.run(target, 'browse', signal, { code: 'unsupported', message: `The Machine could not inspect ${displayPath(target.path)}.` }, async (client, path) => {
       const { state, version } = await observe(client, path, signal)
       return fileStat(target.path, state, version)
-    })
+    }, brief)
   }
 
   async open(target: MachinePath, signal?: AbortSignal): Promise<ByteSource> {
@@ -187,19 +187,19 @@ export class SftpMachineFiles implements MachineFiles {
     this.digests.clear()
   }
 
-  private async run<T>(target: MachinePath, role: ChannelRole, signal: AbortSignal | undefined, generic: { readonly code: MachineIoErrorCode; readonly message: string }, operation: (client: SftpClient, path: Buffer, machineId: MachineId) => Promise<T>): Promise<T> {
+  private async run<T>(target: MachinePath, role: ChannelRole, signal: AbortSignal | undefined, generic: { readonly code: MachineIoErrorCode; readonly message: string }, operation: (client: SftpClient, path: Buffer, machineId: MachineId) => Promise<T>, brief = false): Promise<T> {
     const path = remotePathBytes(target.path)
     try {
-      const pinned = await this.pin(target.machineId, role, signal)
+      const pinned = await this.pin(target.machineId, role, signal, brief)
       try { return await operation(pinned.client, path, machineIdSchema.parse(target.machineId)) } finally { pinned.release() }
     } catch (error) { throw toMachineIoError(error, target.path, generic) }
   }
 
-  private async pin(machineIdText: string, role: ChannelRole, signal?: AbortSignal): Promise<PinnedClient> {
+  private async pin(machineIdText: string, role: ChannelRole, signal?: AbortSignal, brief = false): Promise<PinnedClient> {
     const parsed = machineIdSchema.safeParse(machineIdText)
     if (!parsed.success) throw new MachineIoError('not-connected', 'There is no such Machine.')
     try {
-      const pinned = await this.pool.pin(parsed.data, role, signal)
+      const pinned = await this.pool.pin(parsed.data, role, { signal, brief })
       this.removeLeftovers(parsed.data, pinned.client)
       return pinned
     } catch (error) { throw toMachineIoError(error, '/', { code: 'transport', message: 'The Machine did not open SFTP.' }) }

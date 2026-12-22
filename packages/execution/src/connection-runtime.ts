@@ -127,6 +127,9 @@ export class MachineConnectionRuntime {
       ?? new PendingConnectionCallAdapter(this.accessCoordinator)
   }
 
+  /** Whether the last known state is a live connection. Asks nobody. */
+  isShownReady(machineId: MachineId): boolean { return this.accessCoordinator.isShownReady(machineId) }
+
   async status(machineIdInput: MachineId, signal?: AbortSignal): Promise<RuntimeConnectionStatus> {
     signal?.throwIfAborted()
     const target = this.loadTarget(machineIdInput)
@@ -139,6 +142,10 @@ export class MachineConnectionRuntime {
       }
     }
     const status = await this.broker.reconcileStatus(target.machine.id, signal)
+    // Nothing else reports a connection that dropped while it was idle.
+    if (status.state === 'disconnected' || status.state === 'stale' || status.state === 'failed') {
+      this.accessCoordinator.recordLostConnection(target.machine.id, status.message ?? 'The connection was lost.')
+    }
     return {
       machineId: target.machine.id,
       state: status.state,

@@ -11,11 +11,16 @@ export class MemoryFiles {
   /** Runs before each byte chunk is delivered. */
   beforeRead: () => Promise<void> | void = () => undefined
   failure: MachineIoError | undefined
+  /** Attributes that were asked for by a check that repeats. */
+  peeked = 0
   private writes = 0
 
   put(path: string, text: string, eol: TextFile['eol'] = '\n'): void {
     this.texts.set(path, { text, encoding: 'utf-8', eol, version: version(`v${++this.writes}`) })
   }
+
+  /** What a running job does. */
+  append(path: string, text: string): void { this.put(path, this.texts.get(path)!.text + text) }
 
   stat(path: string): FileStat {
     const file = this.texts.get(path)
@@ -26,7 +31,7 @@ export class MemoryFiles {
   readonly api: MachineFiles = {
     home: async () => '/home/ada',
     list: async ({ path }) => { this.check(); return { path, entries: this.children(path) } },
-    stat: async ({ path }) => { this.check(); return this.stat(path) },
+    stat: async ({ path }, _signal, { brief = false } = {}) => { this.check(); if (brief) this.peeked++; return this.stat(path) },
     readText: async ({ path }) => { this.check(); this.stat(path); return this.texts.get(path)! },
     writeText: async ({ path }, file, expected) => {
       this.check()

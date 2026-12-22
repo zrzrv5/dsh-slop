@@ -5,6 +5,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { FileTypeIcon, GuideArtworkFiles } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -164,7 +165,12 @@ function applyViewer(ctx: Context, { machines, followMachines }: Shared, link: T
   ctx.effect(() => ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
     name: 'conversation.chat.node', key: CARD_NODE, locale: NAMESPACE,
     inject: (sessionId: SessionId) => {
-      const card = cards.get(sessionId) ?? { ...face, link, openViewer, ...(openFolder === undefined ? {} : { openFolder: (machineId: string, folder: string) => { openFolder(sessionId, machineId, folder) } }) }
+      const card = cards.get(sessionId) ?? {
+        ...face, link, sessionId, openViewer,
+        ...(openFolder === undefined ? {} : { openMachineFolder: (machineId: string, folder: string) => { openFolder(sessionId, machineId, folder) } }),
+        // DSH's own files tab shows the workspace.
+        openHostFolder: (path: string) => { ctx.sidebarRight.openTab('files', { params: { path } }) },
+      }
       cards.set(sessionId, card)
       return card
     },

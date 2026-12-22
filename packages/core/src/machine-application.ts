@@ -96,6 +96,7 @@ const machineInfoUpdateFromChatRequestSchema = machineInfoUpdateRequestSchema
   })
 
 export interface MachineConnectionRuntime {
+  isShownReady(machineId: string): boolean
   status(machineId: string, signal?: AbortSignal): Promise<Readonly<{
     state: string
   }>>
@@ -205,7 +206,12 @@ export class MachineApplication implements SlopApplicationApi {
         case 'snapshot':
           return ok(this.projections.snapshot(request, principal.principalId))
         case 'machine.list':
-          return ok(this.options.inventory.listMachines(request).map(record => this.machineProjection(record.machine, record.accessProfile)))
+          return ok(await Promise.all(this.options.inventory.listMachines(request).map(async ({ machine, accessProfile }) => {
+            const projection = this.machineProjection(machine, accessProfile)
+            // Only a Machine that is shown as connected is checked, so a list never touches the others.
+            if (accessProfile.kind === 'local' || machine.lifecycle !== 'active' || !this.options.connectionRuntime.isShownReady(machine.id)) return projection
+            return { ...projection, connectionState: (await this.options.connectionRuntime.status(machine.id, signal)).state }
+          })))
         case 'machine.get': {
           const record = this.options.inventory.getMachine(request)
           const projection = this.machineProjection(record.machine, record.accessProfile)

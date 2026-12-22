@@ -1,5 +1,5 @@
-import { decodeFrame, type FileVersion, type Frame, type TrajectoryClient, type TrajectoryHeader, type TrajectoryProgress } from '@dsh-slop/workbench-contract'
-import { FRAME_PREFIX, TRAJECTORY_PATH, trajectoryProtocol, type TrajectoryAsk, type TrajectoryNews, type TrajectoryRequest, type ViewerFailureCode } from '../../protocol.ts'
+import { decodeFrame, type Frame, type TrajectoryClient, type TrajectoryHeader, type TrajectoryProgress } from '@dsh-slop/workbench-contract'
+import { FRAME_PREFIX, TRAJECTORY_PATH, trajectoryProtocol, type FileSnapshot, type TrajectoryAsk, type TrajectoryNews, type TrajectoryRequest, type ViewerFailureCode } from '../../protocol.ts'
 import type { HostNonce } from '../api.ts'
 
 export type TrajectoryFailureCode = ViewerFailureCode | 'offline'
@@ -9,8 +9,8 @@ export class TrajectoryFailure extends Error {
   constructor(readonly code: TrajectoryFailureCode, message: string) { super(message) }
 }
 
-/** The way to the file is blocked; the file itself may be fine. */
-export const isConnectionFailure = (code: TrajectoryFailureCode): boolean => ['not-connected', 'busy', 'transport', 'machine-off', 'offline'].includes(code)
+/** The way to the file is blocked; the file itself may be fine. After a restart the Host does not know the Session until it is open again. */
+export const isConnectionFailure = (code: TrajectoryFailureCode): boolean => ['not-connected', 'busy', 'transport', 'machine-off', 'offline', 'outside-workspace'].includes(code)
 
 const asFailure = (error: unknown): TrajectoryFailure => error instanceof TrajectoryFailure ? error : new TrajectoryFailure('offline', 'The Host did not answer.')
 const cancelled = (): TrajectoryFailure => new TrajectoryFailure('aborted', 'Cancelled.')
@@ -44,6 +44,13 @@ const REST_MS = 5_000
 const RETRY_MS = [500, 1_000, 2_000, 5_000, 15_000] as const
 const retryDelay = (attempt: number): number => RETRY_MS[Math.min(attempt, RETRY_MS.length - 1)]!
 
+export interface StartOptions {
+  readonly signal: AbortSignal
+  /** Open the files as they were then. */
+  readonly known?: readonly FileSnapshot[] | undefined
+  readonly onBytes?: (read: number, total: number) => void
+}
+
 /** One connection per page for all its trajectories. It exists only while one is open. */
 export class TrajectoryLink {
   private socket: Promise<LinkSocket> | undefined
@@ -54,12 +61,12 @@ export class TrajectoryLink {
   constructor(private readonly connect: () => Promise<LinkSocket>) {}
 
   /** Resolves once the first frame is here. */
-  async open(trajectory: TrajectoryRequest, options: { readonly signal: AbortSignal; readonly onBytes?: (read: number, total: number) => void }): Promise<HostTrajectory> {
+  async open(trajectory: TrajectoryRequest, options: StartOptions): Promise<HostTrajectory> {
     return new HostTrajectory(this, trajectory, await this.start(trajectory, options))
   }
 
   /** Ask the Host to open a trajectory and wait for its header and first frame. */
-  async start(trajectory: TrajectoryRequest, { signal, onBytes }: Parameters<TrajectoryLink['open']>[1]): Promise<Started> {
+  async start(trajectory: TrajectoryRequest, { signal, known, onBytes }: StartOptions): Promise<Started> {
     if (signal.aborted) throw cancelled()
     const id = this.nextId++
     let abort = (): void => undefined
@@ -71,14 +78,15 @@ export class TrajectoryLink {
         this.channels.set(id, {
           receive: news => {
             if (news.type === 'opening') onBytes?.(news.bytesRead, news.bytesTotal)
+            else if (news.type === 'grown' && opened !== undefined) opened = { ...opened, grown: true }
             else if (news.type === 'opened') opened = news
             else if (news.type === 'progress' && opened !== undefined) opened = { ...opened, progress: news.progress }
             else if (news.type === 'failed') reject(new TrajectoryFailure(news.code, news.message))
           },
-          frame: (_request, { topology, ...first }) => { if (opened !== undefined && topology !== undefined) resolve({ id, header: { ...opened.header, topology }, progress: opened.progress, versions: opened.versions, first }) },
+          frame: (_request, { topology, ...first }) => { if (opened !== undefined && topology !== undefined) resolve({ id, header: { ...opened.header, topology }, progress: opened.progress, snapshot: opened.snapshot, grown: opened.grown, first }) },
           lost: () => { reject(new TrajectoryFailure('offline', 'The Host did not answer.')) },
         })
-        this.ask({ type: 'open', id, trajectory }).catch(reject)
+        this.ask({ type: 'open', id, trajectory, ...(known === undefined ? {} : { known }) }).catch(reject)
       })
     } catch (error) {
       this.end(id)
@@ -142,7 +150,8 @@ interface Started {
   readonly id: number
   readonly header: TrajectoryHeader
   readonly progress: TrajectoryProgress
-  readonly versions: readonly FileVersion[]
+  readonly snapshot: readonly FileSnapshot[]
+  readonly grown: boolean
   readonly first: Frame
 }
 
@@ -150,19 +159,21 @@ interface Started {
 export interface TrajectoryStatus {
   /** Why the link is lost. Absent while it is live. */
   readonly lost?: TrajectoryFailure
-  /** The files changed on the Machine. Loaded frames still show the version that was opened. */
+  /** A file was replaced or shortened. Loaded frames still show the version that was opened. */
   readonly changed: boolean
+  /** The files only have more bytes than when they were opened. Everything that was opened can still be read. */
+  readonly grown: boolean
 }
 
 /**
- * A trajectory that lives on the Host. When the way to it is cut, the link is `lost` until the same version of
- * the files is reachable again.
+ * A trajectory that lives on the Host. When the way to it is cut, the link is `lost` until the files are
+ * reachable again. It then goes on with their content of the time when they were opened.
  */
 export class HostTrajectory implements TrajectoryClient {
   readonly header: TrajectoryHeader
-  readonly versions: readonly FileVersion[]
+  readonly snapshot: readonly FileSnapshot[]
   progress: TrajectoryProgress
-  status: TrajectoryStatus = { changed: false }
+  status: TrajectoryStatus
   private readonly first: Frame
   private id: number | undefined
   private nextRequest = 1
@@ -174,10 +185,11 @@ export class HostTrajectory implements TrajectoryClient {
   private repairing = false
   private hurry = (): void => undefined
 
-  constructor(private readonly host: TrajectoryLink, private readonly trajectory: TrajectoryRequest, { id, header, progress, versions, first }: Started) {
+  constructor(private readonly host: TrajectoryLink, private readonly trajectory: TrajectoryRequest, { id, header, progress, snapshot, grown, first }: Started) {
     this.header = header
     this.progress = progress
-    this.versions = versions
+    this.snapshot = snapshot
+    this.status = { changed: false, grown }
     this.first = first
     this.adopt(id)
   }
@@ -195,6 +207,12 @@ export class HostTrajectory implements TrajectoryClient {
       if (failure.code === 'stale-version') this.outdated()
       throw failure
     }
+  }
+
+  /** Ask the Host to look whether the files grew or were replaced. */
+  check(): void {
+    const { id, status: { lost, changed, grown } } = this
+    if (id !== undefined && lost === undefined && !changed && !grown) void this.host.ask({ type: 'check', id }).catch(() => undefined)
   }
 
   /** Try a lost link now instead of at the next attempt. */
@@ -232,6 +250,7 @@ export class HostTrajectory implements TrajectoryClient {
     this.host.attach(id, {
       receive: news => {
         if (news.type === 'progress') this.advance(news.progress)
+        if (news.type === 'grown') this.setStatus({ ...this.status, grown: true })
         if (news.type !== 'failed') return
         const failure = new TrajectoryFailure(news.code, news.message)
         if (news.request !== undefined) this.requests.get(news.request)?.(failure)
@@ -265,13 +284,13 @@ export class HostTrajectory implements TrajectoryClient {
 
   private lose(failure: TrajectoryFailure, wanted?: number): void {
     if (this.lifetime.signal.aborted || this.status.changed) return
-    this.setStatus({ changed: false, lost: failure })
+    this.setStatus({ ...this.status, lost: failure })
     if (!this.repairing) void this.repair(wanted)
   }
 
   private setStatus(status: TrajectoryStatus): void {
-    const { link } = this, { lost, changed } = this.status
-    if (lost?.code === status.lost?.code && changed === status.changed) return
+    const { link } = this, { lost, changed, grown } = this.status
+    if (lost?.code === status.lost?.code && changed === status.changed && grown === status.grown) return
     this.status = status
     if (link !== this.link) for (const listener of this.linkListeners) listener(this.link)
     for (const listener of this.statusListeners) listener(status)
@@ -287,24 +306,29 @@ export class HostTrajectory implements TrajectoryClient {
         if (signal.aborted || this.status.changed) return
         try {
           if (this.id === undefined) {
-            const started = await this.host.start(this.trajectory, { signal })
-            if (JSON.stringify(started.versions) !== JSON.stringify(this.versions)) { this.host.end(started.id); this.outdated(); return }
+            const started = await this.host.start(this.trajectory, { signal, known: this.snapshot })
             this.adopt(started.id)
             this.advance(started.progress)
+            if (started.grown) this.setStatus({ ...this.status, grown: true })
           } else if (wanted !== undefined) await this.request(wanted)
-          this.setStatus({ changed: false })
+          this.restored()
           return
         } catch (error) {
           const failure = asFailure(error)
           if (signal.aborted) return
-          if (isConnectionFailure(failure.code)) { this.setStatus({ changed: false, lost: failure }); continue }
+          if (isConnectionFailure(failure.code)) { this.setStatus({ ...this.status, lost: failure }); continue }
           // The file is reachable. If it does not open any more, it was replaced or removed.
           if (this.id === undefined || failure.code === 'stale-version') this.outdated()
-          else this.setStatus({ changed: false })
+          else this.restored()
           return
         }
       }
     } finally { this.repairing = false }
+  }
+
+  private restored(): void {
+    const { lost: _, ...status } = this.status
+    this.setStatus(status)
   }
 
   private async pause(ms: number): Promise<void> {
@@ -321,7 +345,7 @@ export class HostTrajectory implements TrajectoryClient {
   /** Nothing more of the opened version can be read. */
   private outdated(): void {
     if (this.status.changed) return
-    this.setStatus({ changed: true })
+    this.setStatus({ changed: true, grown: false })
     const { progress } = this
     if (!progress.complete && progress.failure === undefined) {
       this.progress = { ...progress, failure: { source: this.header.sources[0] ?? '', message: changedFailure().message } }
@@ -331,7 +355,7 @@ export class HostTrajectory implements TrajectoryClient {
   }
 }
 
-const changedFailure = (): TrajectoryFailure => new TrajectoryFailure('stale-version', 'The file changed on the Machine.')
+const changedFailure = (): TrajectoryFailure => new TrajectoryFailure('stale-version', 'The file was replaced or shortened after it was opened.')
 
 function subscribe<T>(listeners: Set<T>, listener: T): () => void {
   listeners.add(listener)

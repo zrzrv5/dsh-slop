@@ -176,6 +176,22 @@ describe.skipIf(SFTP_SERVER === undefined)('Machine files over the system sftp-s
       expect(channels.state.opened).toBe(2)
       await vi.waitFor(() => expect(channels.sessions.size).toBe(0))
     })
+
+    it('keeps no session for brief checks, and does not extend one that is kept', async () => {
+      const check = async () => await io.files.stat({ machineId: MACHINE, path: root }, undefined, { brief: true })
+      await check()
+      await vi.waitFor(() => expect(channels.sessions.size).toBe(0))
+      await io.close()
+      io = createMachineIo(channels, { idleMs: 300 })
+      await io.files.stat({ machineId: MACHINE, path: root })
+      const opened = channels.state.opened
+      const checks = setInterval(() => { void check().catch(() => undefined) }, 40)
+      try {
+        await check()
+        expect([channels.state.opened, channels.sessions.size]).toEqual([opened, 1])
+        await vi.waitFor(() => expect(channels.sessions.size).toBe(0), 2_000)
+      } finally { clearInterval(checks) }
+    })
   })
 
   describe('versions', () => {

@@ -1,6 +1,8 @@
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
+import type {} from '@deepseek-ai/dsh-api-workspace-files'
 import type {} from '@deepseek-ai/dsh-host-webserver'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-tools'
 import type {} from '@dsh-slop/plugin'
 import type { MachineFiles, MachineTerminals } from '@dsh-slop/workbench-contract'
@@ -11,6 +13,7 @@ import { answer, MachineOffError, parseBody } from './host/http.ts'
 import { connectedMachines, type MachineDirectory } from './host/connected-machines.ts'
 import { TerminalLauncherHost } from './host/terminal-host.ts'
 import { registerStructureTool } from './host/structure-tool.ts'
+import type { WorkspaceOf } from './host/host-files.ts'
 import { TrajectorySockets } from './host/trajectory/socket.ts'
 import { Trajectories } from './host/trajectory/trajectories.ts'
 import { TRAJECTORY_PATH, WORKBENCH_PATH, type FileOperation, type WorkbenchFeatures, type WorkbenchOperations } from './protocol.ts'
@@ -62,7 +65,16 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   }
 
   const admission = { nonce: ctx.slopRuntime.nonce, trustedHosts: ctx.slopRuntime.trustedHosts }
-  const trajectories = new Trajectories(() => machine?.files)
+  let workspaceOf: WorkspaceOf | undefined
+  ctx.inject(['sessions', 'workspaceFiles'], scoped => {
+    // Only the Host says where an open Session works. Neither the page nor the Agent can name a folder instead.
+    workspaceOf = async (sessionId, signal) => {
+      const id = sessionId as SessionId
+      return scoped.sessions.get(id) === undefined ? undefined : (await scoped.workspaceFiles.scopeOf(id, signal))?.workspaceRoot
+    }
+    scoped.effect(() => () => { workspaceOf = undefined }, 'slop-workbench: Session workspaces')
+  })
+  const trajectories = new Trajectories({ machineFiles: () => machine?.files, workspaceOf: async (sessionId, signal) => await workspaceOf?.(sessionId, signal) })
   let pages: TrajectorySockets | undefined
   if (config.viewer) {
     const sockets = pages = new TrajectorySockets(trajectories, admission, warn)
@@ -74,10 +86,10 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   ctx.inject(['slopMachineIo', 'slopApplication'], scoped => {
     const { files, terminals } = scoped.slopMachineIo as { readonly files: MachineFiles; readonly terminals: MachineTerminals }
     machine = { files, terminals, directory: scoped.slopApplication as MachineDirectory }
-    scoped.effect(() => async () => { machine = undefined; pages?.machineOff(); await Promise.all([launcher?.machineOff(), trajectories.close()]) }, 'slop-workbench: Machine access')
+    scoped.effect(() => async () => { machine = undefined; pages?.machineOff(); await Promise.all([launcher?.machineOff(), trajectories.closeMachines()]) }, 'slop-workbench: Machine access')
   })
-  // Without the Machine component the Agent has no Machine to name, so the tool is not offered.
-  if (config.viewer) ctx.inject(['tools', 'slopMachineIo', 'slopApplication'], scoped => {
+  // Files in the workspace can be shown without the Machine component.
+  if (config.viewer) ctx.inject(['tools'], scoped => {
     scoped.effect(() => registerStructureTool(scoped, { trajectories, directory: () => machine?.directory }, warn), 'slop-workbench: structure tool')
   })
 

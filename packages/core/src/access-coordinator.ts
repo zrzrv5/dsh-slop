@@ -327,6 +327,35 @@ export class AccessCoordinator {
     return observation
   }
 
+  /** Whether browsers are told that this Machine is connected. */
+  isShownReady(machineId: string): boolean {
+    return this.shownReady(this.loadTarget(machineId))
+  }
+
+  /** A connection that was ready is gone although nobody asked for a new one. Does nothing when that is already known. */
+  recordLostConnection(machineId: string, reason: string): void {
+    const target = this.loadTarget(machineId)
+    if (!this.shownReady(target)) return
+    const last = this.listStored(OBSERVATION_DOMAIN, connectionObservationSchema, 'ConnectionObservation')
+      .map(item => item.value)
+      .filter(value => value.state === 'ready' && value.machineId === target.machine.id && value.connectionIdentityDigest === target.connectionIdentityDigest)
+      .sort((left, right) => Date.parse(right.observedAt) - Date.parse(left.observedAt))[0]
+    if (last === undefined) return
+    this.recordDisconnectedObservation({
+      machineId: target.machine.id,
+      expectedMachineRevision: target.machine.revision,
+      expectedAccessProfileRevision: target.accessProfile.revision,
+      generation: last.generation,
+      reason,
+      retryable: true,
+    })
+  }
+
+  private shownReady(target: LoadedTarget): boolean {
+    const connection = this.projectionVersion(target).current?.connection
+    return connection?.state === 'ready' && isFuture(connection.expiresAt, this.currentDate())
+  }
+
   /** Advance only causal reconnect blockers or post-auth regressions while preserving exact waiters. */
   replaceConnectionRequirement(input: unknown): ReplaceConnectionRequirementResult {
     const request = replaceConnectionRequirementRequestSchema.parse(input)

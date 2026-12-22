@@ -45,6 +45,7 @@ class FakeBroker implements RuntimeBroker {
   readonly events: string[] = []
   readonly machineIds: string[] = []
   readonly connectOutcomes: (Error | 'ready')[] = []
+  state: Awaited<ReturnType<RuntimeBroker['reconcileStatus']>>['state'] = 'disconnected'
   authState: 'pending' | 'ready' | 'failed' | 'cancelled' | 'expired' = 'pending'
 
   async reconcileStatus(
@@ -52,7 +53,7 @@ class FakeBroker implements RuntimeBroker {
   ): Promise<Awaited<ReturnType<RuntimeBroker['reconcileStatus']>>> {
     this.events.push('reconcile')
     this.machineIds.push(machineId)
-    return { state: 'disconnected' }
+    return { state: this.state }
   }
 
   async connect(
@@ -216,6 +217,25 @@ describe('MachineConnectionRuntime', () => {
     })
     expect(broker.events).toEqual(['reconcile', 'connect', 'release'])
     expect(authority.list(LOCAL_OWNER_PRINCIPAL_ID, 'connection-observation')).toHaveLength(1)
+  })
+
+  it('shows once that an idle connection was lost, and connects again afterwards', async () => {
+    const { authority, broker, runtime } = await fixture()
+    const target = seedTarget(authority), { id } = target.machine
+    const shown = () => authority.baseline({ principalId: LOCAL_OWNER_PRINCIPAL_ID, pageSize: 500 }).values.find(({ projection }) => projection === 'machine-connection')?.value
+    expect(runtime.isShownReady(id)).toBe(false)
+    await runtime.requireConnection(request(target))
+    broker.state = 'ready'
+    await runtime.status(id)
+    expect(shown()).toMatchObject({ connection: { state: 'ready' } })
+    broker.state = 'stale'
+    await runtime.status(id)
+    await runtime.status(id)
+    expect(runtime.isShownReady(id)).toBe(false)
+    expect(shown()).toMatchObject({ connection: { state: 'disconnected' } })
+    expect(authority.list(LOCAL_OWNER_PRINCIPAL_ID, 'connection-observation')).toHaveLength(2)
+    await runtime.requireConnection(request(target, 'tool-again'))
+    expect(shown()).toMatchObject({ connection: { state: 'ready' } })
   })
 
   it('keeps the exact Chat call pending through 2FA and resumes it after broker success', async () => {

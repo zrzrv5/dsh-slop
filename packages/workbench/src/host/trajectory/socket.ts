@@ -1,12 +1,13 @@
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
-import { encodeFrame, type Frame, type TrajectoryHeader } from '@dsh-slop/workbench-contract'
+import { encodeFrame, type FileVersion, type Frame, type TrajectoryHeader } from '@dsh-slop/workbench-contract'
 import { admitLocalRequest, HttpAdmissionError } from '@dsh-slop/runtime-base/admission'
 import WebSocket, { WebSocketServer } from 'ws'
 import { z } from 'zod'
 import { FRAME_PREFIX, trajectoryProtocol, type TrajectoryAsk, type TrajectoryNews } from '../../protocol.ts'
 import { path, target } from '../file-routes.ts'
 import type { Admission } from '../http.ts'
+import { isOnMachine } from './place.ts'
 import { describeTrajectoryFailure, interrupted, type Trajectories, type TrajectoryLease } from './trajectories.ts'
 
 const MAX_OPEN = 32
@@ -19,11 +20,15 @@ const HEARTBEAT_MS = 30_000
 const EXACT_ATOMS = 20_000
 
 const id = z.number().int().min(1).max(0xffff_ffff)
+const files = { path, parts: z.array(path).max(100).exactOptional(), elements: z.array(z.string().min(1).max(3)).max(200).exactOptional() }
+const snapshot = z.strictObject({ size: z.number().int().min(0), version: z.string().min(1).max(1024).transform(value => value as FileVersion), ends: z.string().max(100).exactOptional() })
 const ask: z.ZodType<TrajectoryAsk> = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('open'), id,
-    trajectory: z.strictObject({ ...target, parts: z.array(path).max(100).exactOptional(), elements: z.array(z.string().min(1).max(3)).max(200).exactOptional() }),
+    trajectory: z.union([z.strictObject({ machineId: target.machineId, ...files }), z.strictObject({ sessionId: z.string().min(1).max(256), ...files })]),
+    known: z.array(snapshot).max(3_000).exactOptional(),
   }),
+  z.strictObject({ type: z.literal('check'), id }),
   z.strictObject({ type: z.literal('frame'), id, request: id, index: z.number().int().min(0) }),
   z.strictObject({ type: z.literal('cancel'), id, request: id }),
   z.strictObject({ type: z.literal('close'), id }),
@@ -37,7 +42,7 @@ export class TrajectorySockets {
 
   constructor(private readonly trajectories: Trajectories, private readonly admission: Admission, private readonly warn: (error: unknown) => void) {
     const protocol = trajectoryProtocol(admission.nonce)
-    this.server = new WebSocketServer({ noServer: true, maxPayload: 1 << 20, handleProtocols: offered => offered.has(protocol) ? protocol : false })
+    this.server = new WebSocketServer({ noServer: true, maxPayload: 2 << 20, handleProtocols: offered => offered.has(protocol) ? protocol : false })
     this.heartbeat = setInterval(() => { for (const page of this.pages) page.check() }, HEARTBEAT_MS)
     this.heartbeat.unref()
   }
@@ -72,6 +77,7 @@ export class TrajectorySockets {
 }
 
 interface Opened {
+  readonly onMachine: boolean
   readonly lifetime: AbortController
   readonly requests: Map<number, AbortController>
   lease?: TrajectoryLease
@@ -102,7 +108,8 @@ class Page {
   }
 
   machineOff(): void {
-    for (const id of this.open.keys()) {
+    for (const [id, { onMachine }] of this.open) {
+      if (!onMachine) continue
       this.close(id)
       this.tell({ type: 'failed', id, code: 'machine-off', message: 'The Machine component is off.' })
     }
@@ -120,23 +127,26 @@ class Page {
       case 'open':
         if (opened !== undefined) throw new Error('This id is in use')
         if (this.open.size >= MAX_OPEN) { this.tell({ type: 'failed', id: message.id, code: 'busy', message: `This page already has ${MAX_OPEN} trajectories open.` }); return }
-        void this.start(message.id, message.trajectory)
+        void this.start(message)
         return
       case 'frame': if (opened !== undefined) void this.send(message.id, opened, message.request, message.index); return
+      case 'check': if (opened?.lease !== undefined) void this.look(message.id, opened, opened.lease); return
       case 'cancel': opened?.requests.get(message.request)?.abort(); return
       case 'close': this.close(message.id)
     }
   }
 
-  private async start(id: number, trajectory: Extract<TrajectoryAsk, { type: 'open' }>['trajectory']): Promise<void> {
-    const opened: Opened = { lifetime: new AbortController(), requests: new Map() }, { signal } = opened.lifetime
+  private async start({ id, trajectory, known }: Extract<TrajectoryAsk, { type: 'open' }>): Promise<void> {
+    const opened: Opened = { onMachine: isOnMachine(trajectory), lifetime: new AbortController(), requests: new Map() }, { signal } = opened.lifetime
     this.open.set(id, opened)
     try {
-      const lease = await this.trajectories.open(trajectory, signal, (bytesRead, bytesTotal) => { this.tell({ type: 'opening', id, bytesRead, bytesTotal }) })
+      const lease = await this.trajectories.open(trajectory, {
+        signal, ...(known === undefined ? {} : { known }), onBytes: (bytesRead, bytesTotal) => { this.tell({ type: 'opening', id, bytesRead, bytesTotal }) },
+      })
       if (signal.aborted) { lease.release(); return }
       opened.lease = lease
-      const { reader, versions } = lease, first = await reader.frame(0, signal), { topology, ...header } = reader.header
-      this.tell({ type: 'opened', id, header, progress: reader.progress, versions })
+      const { reader, snapshot } = lease, first = await reader.frame(0, signal), { topology, ...header } = reader.header
+      this.tell({ type: 'opened', id, header, progress: reader.progress, snapshot, grown: lease.grown })
       await this.frame(id, 0, first, signal, topology)
       this.follow(id, opened, lease)
     } catch (error) {
@@ -146,7 +156,17 @@ class Page {
     }
   }
 
-  private follow(id: number, opened: Opened, { reader }: TrajectoryLease): void {
+  private async look(id: number, opened: Opened, lease: TrajectoryLease): Promise<void> {
+    try { await lease.check() } catch (error) {
+      // An unreachable Machine says nothing about the file. The next read or check will.
+      if (opened.lifetime.signal.aborted || interrupted(error)) return
+      this.close(id)
+      this.fail(id, undefined, error)
+    }
+  }
+
+  private follow(id: number, opened: Opened, lease: TrajectoryLease): void {
+    const { reader } = lease
     let timer: ReturnType<typeof setTimeout> | undefined, sent = reader.progress
     const send = (): void => {
       timer = undefined
@@ -160,8 +180,8 @@ class Page {
         this.fail(id, undefined, error)
       })
     }
-    const off = reader.onProgress(() => { timer ??= setTimeout(send, PROGRESS_MS) })
-    opened.unfollow = () => { off(); clearTimeout(timer) }
+    const offs = [reader.onProgress(() => { timer ??= setTimeout(send, PROGRESS_MS) }), lease.onGrown(() => { this.tell({ type: 'grown', id }) })]
+    opened.unfollow = () => { for (const off of offs) off(); clearTimeout(timer) }
     // Something may have been read while the first frame was on its way.
     if (opened.lifetime.signal.aborted) opened.unfollow()
     else send()

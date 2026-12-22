@@ -1,18 +1,18 @@
 import type { TrajectorySource, ViewerState } from '@dsh-slop/trajectory-ui'
-import type { TrajectoryRequest } from '../../protocol.ts'
-import { WorkbenchError } from '../api.ts'
+import type { FileSnapshot, TrajectoryRequest } from '../../protocol.ts'
 import { baseName, displayName, parentPath } from '../paths.ts'
 import { Store } from '../store.ts'
 import { isConnectionFailure, TrajectoryFailure, type HostTrajectory, type TrajectoryLink, type TrajectoryStatus } from './link.ts'
 
 /** What a viewer tab shows. `view` is where another view of it left off. */
-export interface ViewerTabParams extends TrajectoryRequest {
-  readonly machineName: string
+export type ViewerTabParams = TrajectoryRequest & {
+  /** Absent for files on the Host. */
+  readonly machineName?: string
   readonly view?: Partial<ViewerState>
 }
 
-export function viewerKey({ machineId, path, parts, elements }: TrajectoryRequest): string {
-  return JSON.stringify([machineId, path, [...parts ?? []].sort(), elements ?? []])
+export function viewerKey({ path, parts, elements, ...place }: TrajectoryRequest): string {
+  return JSON.stringify(['machineId' in place ? place.machineId : [place.sessionId], path, [...parts ?? []].sort(), elements ?? []])
 }
 
 /** `00/POSCAR` needs its folder; `Run.dump.gz` does not. */
@@ -32,31 +32,87 @@ export function viewerTitle(address: string): string {
 export type TrajectoryState =
   | { readonly phase: 'loading'; readonly bytesRead?: number; readonly bytesTotal?: number }
   | { readonly phase: 'failed'; readonly failure: TrajectoryFailure }
-  | ({ readonly phase: 'ready'; readonly client: HostTrajectory } & TrajectoryStatus)
+  | ({ readonly phase: 'ready'; readonly client: HostTrajectory } & TrajectoryStatus & {
+    /** The files are no longer those of the snapshot that was asked for. */
+    readonly replaced: boolean
+    /** Newer frames are on their way. Until then the earlier ones stay. */
+    readonly refreshing: boolean
+  })
+
+const CHECK_MS = 60_000
+
+/** Wait until at least as many frames are known as before, or no more will be. */
+async function caughtUp(client: HostTrajectory, frames: number, signal: AbortSignal): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    const look = (): void => {
+      const { indexedFrames, complete, failure } = client.progress
+      if (signal.aborted) reject(new TrajectoryFailure('aborted', 'Cancelled.'))
+      else if (!complete && failure === undefined && indexedFrames < frames) return
+      else resolve()
+      off()
+      signal.removeEventListener('abort', look)
+    }
+    const off = client.onProgress(look)
+    signal.addEventListener('abort', look, { once: true })
+    look()
+  })
+}
 
 /** One trajectory from asking for it to closing it. */
 export class OpenTrajectory {
   readonly state = new Store<TrajectoryState>({ phase: 'loading' })
   private attempt = new AbortController()
+  private refreshing = false
+  private checkedAt = 0
 
-  constructor(private readonly request: TrajectoryRequest, private readonly link: TrajectoryLink) {}
+  /** With `known`, the files are opened as they were then, as long as they still have that content. */
+  constructor(private readonly request: TrajectoryRequest, private readonly link: TrajectoryLink, private readonly known?: readonly FileSnapshot[]) {}
 
   async load(): Promise<void> {
     this.close()
     const { signal } = this.attempt = new AbortController()
     this.state.set({ phase: 'loading' })
     try {
-      const { machineId, path, parts, elements } = this.request
-      const client = await this.link.open({ machineId, path, ...(parts === undefined ? {} : { parts }), ...(elements === undefined ? {} : { elements }) }, {
-        signal, onBytes: (bytesRead, bytesTotal) => { if (!signal.aborted) this.state.set({ phase: 'loading', bytesRead, bytesTotal }) },
+      const onBytes = (bytesRead: number, bytesTotal: number): void => { if (!signal.aborted) this.state.set({ phase: 'loading', bytesRead, bytesTotal }) }
+      let replaced = false
+      const client = await this.link.open(this.files, { signal, known: this.known, onBytes }).catch(async (error: unknown) => {
+        if (this.known === undefined || !(error instanceof TrajectoryFailure) || error.code !== 'stale-version') throw error
+        replaced = true
+        return await this.link.open(this.files, { signal, onBytes })
       })
-      if (signal.aborted) { client.close(); return }
-      const show = (): void => { this.state.set({ phase: 'ready', client, ...client.status }) }
-      client.onStatus(show)
-      show()
+      this.show(client, signal, replaced)
     } catch (error) {
       if (!signal.aborted) this.state.set({ phase: 'failed', failure: error instanceof TrajectoryFailure ? error : new TrajectoryFailure('unreadable', String(error)) })
     }
+  }
+
+  /** Take up what was added to the files. The earlier frames stay until as many are found again. */
+  async refresh(): Promise<void> {
+    const state = this.state.getSnapshot(), { signal } = this.attempt
+    if (state.phase !== 'ready' || this.refreshing) return
+    this.refreshing = true
+    this.state.set({ ...state, refreshing: true })
+    let next: HostTrajectory | undefined
+    try {
+      next = await this.link.open(this.files, { signal })
+      await caughtUp(next, state.client.progress.indexedFrames, signal)
+      this.refreshing = false
+      this.show(next, signal, false)
+      state.client.close()
+    } catch (error) {
+      this.refreshing = false
+      if (signal.aborted) { next?.close(); return }
+      const now = this.state.getSnapshot()
+      if (error instanceof TrajectoryFailure && isConnectionFailure(error.code)) { if (now.phase === 'ready') this.state.set({ ...now, refreshing: false }) } else await this.load()
+    }
+  }
+
+  /** For a viewer on screen: look now and then whether its files grew. */
+  check(everyMs = CHECK_MS): void {
+    const state = this.state.getSnapshot()
+    if (state.phase !== 'ready' || Date.now() - this.checkedAt < everyMs) return
+    this.checkedAt = Date.now()
+    state.client.check()
   }
 
   /** The Machine is ready again: continue what a missing connection stopped. */
@@ -66,8 +122,22 @@ export class OpenTrajectory {
     if (state.phase === 'ready' && state.lost !== undefined) state.client.retry()
   }
 
+  private get files(): TrajectoryRequest {
+    const { path, parts, elements } = this.request
+    return { ...('machineId' in this.request ? { machineId: this.request.machineId } : { sessionId: this.request.sessionId }), path, ...(parts === undefined ? {} : { parts }), ...(elements === undefined ? {} : { elements }) }
+  }
+
+  private show(client: HostTrajectory, signal: AbortSignal, replaced: boolean): void {
+    if (signal.aborted) { client.close(); return }
+    this.checkedAt = Date.now()
+    const show = (): void => { this.state.set({ phase: 'ready', client, replaced, refreshing: this.refreshing, ...client.status }) }
+    client.onStatus(show)
+    show()
+  }
+
   close(): void {
     this.attempt.abort()
+    this.refreshing = false
     const state = this.state.getSnapshot()
     if (state.phase === 'ready') state.client.close()
   }
@@ -78,14 +148,14 @@ export function sourceOf(state: TrajectoryState): TrajectorySource {
   if (state.phase === 'ready') return { status: 'ready', client: state.client }
   if (state.phase === 'loading') return { status: 'loading', ...(state.bytesTotal === undefined ? {} : { bytesRead: state.bytesRead!, bytesTotal: state.bytesTotal }) }
   const { code, message } = state.failure
-  return code === 'machine-off' || code === 'offline' ? { status: 'error', code: 'transport', detail: message } : { status: 'error', code, detail: message }
+  if (code === 'machine-off' || code === 'offline') return { status: 'error', code: 'transport', detail: message }
+  return { status: 'error', code: code === 'outside-workspace' ? 'permission-denied' : code, detail: message }
 }
 
-/** The reason why the connection keeps a trajectory from being read, in the form that `ConnectionNotice` reads. */
-export function connectionFailure(state: TrajectoryState): WorkbenchError | undefined {
+/** What keeps a trajectory from being read although its file may be fine. */
+export function connectionFailure(state: TrajectoryState): TrajectoryFailure | undefined {
   const failure = state.phase === 'failed' ? state.failure : state.phase === 'ready' ? state.lost : undefined
-  if (failure === undefined || !isConnectionFailure(failure.code)) return undefined
-  return new WorkbenchError(failure.code as 'transport', failure.message)
+  return failure !== undefined && isConnectionFailure(failure.code) ? failure : undefined
 }
 
 /** Where a view was, for when its tab is shown again. */

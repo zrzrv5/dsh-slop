@@ -1,11 +1,10 @@
 /** Messages between the Host thread and `worker.ts`. Text, checkpoints and atom lists are shared memory, so sending them copies nothing. */
-import type { Cell, TrajectoryFormat } from '@dsh-slop/workbench-contract'
+import type { TrajectoryFormat } from '@dsh-slop/workbench-contract'
 import type { ErrorMessage } from './errors.ts'
 import type { AtomList, DecodedFrame, ParsedFrame } from './frame.ts'
 import type { DeepmdParts } from './formats/deepmd.ts'
 import type { FrameFacts } from './formats/table.ts'
 import type { Checkpoint } from './inflate.ts'
-import type { ClosestPair } from './closest-pair.ts'
 
 export type StreamFormat = Exclude<TrajectoryFormat, 'deepmd-npy'>
 
@@ -59,9 +58,6 @@ export interface DecodeRequest {
   readonly base: AtomList
 }
 
-export interface ClosestRequest { readonly kind: 'closest'; readonly positions: Float32Array; readonly cell?: Cell }
-
 export type DecodeReply =
   | { readonly kind: 'frame'; readonly frame: DecodedFrame }
-  | { readonly kind: 'closest'; readonly pair: ClosestPair | undefined }
   | { readonly kind: 'failed'; readonly error: ErrorMessage }
