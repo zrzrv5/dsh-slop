@@ -17,7 +17,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsdown src/index.ts --format esm --dts --out-dir dist --platform browser",
+    "build": "tsdown src/index.ts --format esm --dts --out-dir dist --platform browser --fixed-extension",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run tests"
   },
