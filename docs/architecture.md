@@ -56,6 +56,7 @@ Settings has one **DSH-SLOP** section whose **Behavior** tab holds seven prefere
 | `packages/knowledge` | Markdown store, index, search, writes |
 | `packages/queue`, `queue-plugin`, `queue-webhook` | Ledger, observers, delivery, optional receiver |
 | `packages/plugin`, `webui`, `runtime*`, `web-runtime` | DSH integration, Chat cards, the tabbed DSH-SLOP Settings section, browser access |
+| `packages/workbench`, `workbench-contract` | Machine files, editor and terminal in DSH's sidebar |
 | `packages/bundle`, `launcher` | The installable bundle and the standalone launcher |
 | `skills/` | Bundled Skills |
 

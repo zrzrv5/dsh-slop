@@ -29,9 +29,20 @@ Dependencies point from `workbench` down to `workbench-contract`. `trajectory`, 
 
 ## Terminal
 
-A small launcher program is offered to DSH's terminal controller through its public `shellCandidates` setting, so DSH's own sidebar terminal provides the UI, reconnection, themes and phone input. The launcher only relays its PTY to a local socket owned by SLOP (a named pipe on Windows), and the Host connects that socket to `MachineTerminals`. A trial in a throwaway home confirmed output, input, Ctrl-C, resize and exit on macOS; Windows is not yet tested.
+DSH's own sidebar terminal provides the UI, reconnection, themes and phone input. At startup the workbench writes a small launcher, `workbench/Machine terminal` in the SLOP data directory (`Machine terminal.cmd` on Windows), and the bundle offers it to DSH's terminal controller through the public `shellCandidates` setting. DSH starts a shell by path without arguments, so the launcher file names Node, the relay program and the socket. The relay joins its PTY to that socket, and the Host connects the socket to `MachineTerminals`.
 
-The socket is owner-only and its requests carry the DSH Session id. A launcher may only open a shell on a Machine that is already connected.
+- The launcher file and socket are owner-only and are removed when the workbench stops. The launcher also carries a random token. Windows named pipes have no owner-only directory, so there the token alone admits a launcher.
+- **Open terminal here** first tells the Host, in an authenticated request, which Machine and folder the Session's next launcher opens. That target is used once and expires after a minute. A launcher without a target lists the connected Machines.
+- A launcher opens a shell only on a Machine that is already connected. A lost connection leaves the output on screen and offers the same folder again.
+- Files, terminals and the Agent share eight sessions per connection. At most four are terminals, so files and the Agent always have room. `busy` offers a retry and never a sign-in.
+
+Tested on macOS only. The Windows and Linux launchers have unit tests for their text but have not run there.
+
+## Editor
+
+Text is edited in CodeMirror, loaded when the first file opens. The Host reads a file as text plus its encoding and line ending, and lines that end differently from the rest stay visible in the document, so an unchanged line is written back byte for byte. A save sends the version that was read. When the file changed meanwhile, the editor shows the two versions and writes only what the person then saves. A save that lost its connection is checked against the Machine before it is repeated.
+
+Open documents belong to their tab, not to the visible component, so hiding a tab or losing the connection keeps unsaved text. A browser reload does not: the browser asks before leaving.
 
 ## Chat
 

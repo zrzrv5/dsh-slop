@@ -263,6 +263,42 @@ requirements:
       status: pending
       receipts: []
 
+  - id: SLOP-WORKBENCH-FILES-TERMINAL
+    title: Workbench edits Machine files without silent overwrites and opens terminals on connected Machines only
+    owner_package: "@dsh-slop/workbench"
+    status: source-complete
+    implementation:
+      - file: packages/workbench/src/host/file-routes.ts
+        symbol: FILE_ROUTES
+      - file: packages/workbench/src/host/terminal-host.ts
+        symbol: TerminalLauncherHost
+      - file: packages/workbench/src/client/file-document.ts
+        symbol: FileDocument
+    public_contracts:
+      - file: packages/workbench-contract/src/machine-io.ts
+        symbol: MachineFiles
+      - file: packages/workbench/src/protocol.ts
+        symbol: WorkbenchOperations
+    ui_surfaces:
+      - file: packages/workbench/src/client/MachineFiles.tsx
+        label: Machine files tab in the right sidebar
+    tests:
+      - file: packages/workbench/tests/routes.spec.ts
+        title: refuses a save over another version and leaves the file alone
+      - file: packages/workbench/tests/routes.spec.ts
+        title: follows the Machine component off and on
+      - file: packages/workbench/tests/client.spec.ts
+        title: compares instead of overwriting, then saves what the person chose
+      - file: packages/workbench/tests/terminal.spec.ts
+        title: opens the prepared folder once, then relays input, output, size and the exit code
+      - file: packages/workbench/tests/terminal.spec.ts
+        title: allows four terminals per Machine and frees a place when one closes
+    real_system_evidence:
+      required: true
+      owner: release-engineering
+      status: pending
+      receipts: []
+
   - id: SLOP-PRODUCT-SCOPE
     title: Product composition exposes Machine, Knowledge, and Queue over upstream Standard and Code
     owner_package: "@dsh-slop/bundle"

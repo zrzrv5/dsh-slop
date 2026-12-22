@@ -13,16 +13,17 @@ AI Agent 已经很擅长使用 HPC，但我在让它们管理 HPC 工作时还�
 
 DSH-SLOP 希望解决这些问题。（当然，如果 `tmux` 和 `claude rc` 已经够用，继续用它们也行。）
 
-插件给你已有的 DSH Chat 增加四个组件。它不创建第二个 Agent、shell 或会话；实际工作仍由 DSH 自带的工具和你的领域 Skill 完成。
+插件给你已有的 DSH Chat 增加五个组件。它不创建第二个 Agent、shell 或会话；实际工作仍由 DSH 自带的工具和你的领域 Skill 完成。
 
 | 组件 | 作用 | 边界 |
 | --- | --- | --- |
 | [**Machine**](docs/machine.md) | 复用 SSH 登录来执行远程命令、传输文件，并保存经批准的机器信息。 | 密码和 2FA 在受保护的终端中输入。macOS/Linux 用 OpenSSH，Windows 用原生 SSH。 |
 | [**Knowledge**](docs/knowledge.md) | 按需搜索的 Markdown 笔记，可在本机共享或限定于当前 Workspace。 | 写入需通过 digest 校验，无删除工具。使用其他 memory 插件时可停用。 |
 | [**Queue**](docs/queue.md) | 跟踪已提交的 Slurm、PBS 和本地任务，状态变化时通知所属 Chat。 | 不提交、取消或重试任务。 |
+| **Workbench** | 在 DSH 侧栏中浏览、编辑 Machine 上的文件，并在那里打开终端。 | 只使用 Machine 已有的连接，从不登录。文件已被修改时先对比，不会直接覆盖。 |
 | **Queue webhook**（可选） | 接收任务脚本的回调，让 Queue 更早获知任务开始和退出。 | 默认关闭。需要通过你自己的隧道或代理提供公网 HTTPS 地址。 |
 
-各组件都可以在 Plugin Manager 中启用或停用。即使关闭 Machine，Queue 仍然可以跟踪本地任务。各部分如何配合见[架构](docs/architecture.md)。
+各组件都可以在 Plugin Manager 中启用或停用。即使关闭 Machine，Queue 仍然可以跟踪本地任务；Workbench 需要 Machine。各部分如何配合见[架构](docs/architecture.md)。
 
 ## 快速上手
 
