@@ -4,10 +4,8 @@ import { baseName, formatCount, frameTotal } from './format.ts'
 import { usePlayer, useSize } from './hooks.ts'
 import { LoopIcon, NextIcon, PauseIcon, PlayIcon, PreviousIcon } from './icons.tsx'
 import type { Messages } from './messages.ts'
-import type { TrajectoryPlayer } from './player.ts'
+import { SPEEDS, type TrajectoryPlayer } from './player.ts'
 import css from './timeline.module.css'
-
-const SPEEDS = [1, 2, 5, 10, 15, 24, 30, 60]
 
 export interface TimelineProps {
   readonly player: TrajectoryPlayer

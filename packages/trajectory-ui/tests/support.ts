@@ -21,7 +21,7 @@ export function fakeRenderer(): { readonly create: CreateAtomView; readonly view
       setTopology() {}, setFrame(frame) { record.frames.push(frame.index) }, setStyle(patch) { record.style = { ...record.style, ...patch } },
       get style() { return record.style },
       setSelection(atoms) { record.selections.push(atoms) },
-      async pick() { return record.hit }, project: () => [5, 5], fit(options) { record.fits += 1; record.animated = options?.animate }, look() {},
+      async pick() { return record.hit }, project: () => [5, 5], locate: ([x, y, z]) => [600 + 4 * (x - y), 400 + 2 * (x + y) - 4 * z], fit(options) { record.fits += 1; record.animated = options?.animate }, look() {},
       get camera() { return record.camera },
       set camera(next) { record.camera = next; for (const listener of listeners) listener(next) },
       resize() {}, async capture() { record.captures += 1; return new Blob(['x'], { type: 'image/png' }) },
@@ -31,6 +31,10 @@ export function fakeRenderer(): { readonly create: CreateAtomView; readonly view
   }
   return { create, views, live, mostAtOnce: () => most }
 }
+
+const storage = new Map<string, string>()
+/** What the page kept in this browser. */
+export const stored = (): string[] => [...storage.values()]
 
 export const intersections: ((visible: boolean) => void)[] = []
 
@@ -44,6 +48,10 @@ export function installBrowser(size: { readonly width: number; readonly height: 
     observe(): void { intersections.push(this.#tell) }
     disconnect(): void { const at = intersections.indexOf(this.#tell); if (at >= 0) intersections.splice(at, 1) }
   })
+  storage.clear()
+  vi.stubGlobal('localStorage', { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => { storage.set(key, value) } })
+  vi.stubGlobal('visualViewport', Object.assign(new EventTarget(), size))
+  Object.assign(Element.prototype, { scrollIntoView() {} })
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
   vi.stubGlobal('PointerEvent', class extends MouseEvent {
     readonly pointerId: number; readonly pointerType: string; readonly isPrimary: boolean

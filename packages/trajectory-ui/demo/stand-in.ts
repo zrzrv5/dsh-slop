@@ -50,17 +50,18 @@ export const createStandIn: CreateAtomView = (canvas, initial) => {
       }
       return best
     },
-    project(atom) {
-      const point = place(atom)
-      if (point === undefined) return null
+    locate(point) {
       const view = projection(), p: Vector = [point[0] - view.target[0], point[1] - view.target[1], point[2] - view.target[2]]
-      const x = width / 2 + dot(p, view.right) * view.scale, y = height / 2 - dot(p, view.up) * view.scale
-      return x < 0 || y < 0 || x > width || y > height ? null : [x, y]
+      return [width / 2 + dot(p, view.right) * view.scale, height / 2 - dot(p, view.up) * view.scale]
+    },
+    project(atom) {
+      const point = place(atom), at = point === undefined ? null : api.locate(point)
+      return at === null || at[0] < 0 || at[1] < 0 || at[0] > width || at[1] > height ? null : at
     },
     fit() {
       if (frame === undefined) return
       const eye: Vector = [camera.position[0] - camera.target[0], camera.position[1] - camera.target[1], camera.position[2] - camera.target[2]], { insets } = style
-      const fitted = fitProjection(frame, Math.max(60, width - insets.left - insets.right), Math.max(60, height - insets.top - insets.bottom), eye), lift = (insets.top - insets.bottom) / 2 / fitted.scale, slide = (insets.right - insets.left) / 2 / fitted.scale
+      const fitted = fitProjection(frame, Math.max(60, width - insets.left - insets.right), Math.max(60, height - insets.top - insets.bottom), 1.5, eye), lift = (insets.top - insets.bottom) / 2 / fitted.scale, slide = (insets.right - insets.left) / 2 / fitted.scale
       const target = [0, 1, 2].map(axis => fitted.target[axis]! + fitted.up[axis]! * lift + fitted.right[axis]! * slide) as [number, number, number], reach = corners(frame).length * 20
       unit = fitted.scale
       setCamera({ ...camera, zoom: 1, target, position: [target[0] + fitted.eye[0] * reach, target[1] + fitted.eye[1] * reach, target[2] + fitted.eye[2] * reach] })

@@ -1,6 +1,8 @@
 import type { AtomPick, AtomView, AtomViewStyle, CameraState, CreateAtomView, Topology, ViewInsets } from '@dsh-slop/workbench-contract'
 import { useEffect, useLayoutEffect, useRef, type ReactElement } from 'react'
+import { withLabelRoom } from './cell-labels.ts'
 import type { TrajectoryPlayer } from './player.ts'
+import { useQuality } from './quality.ts'
 import { viewStyle, type Theme, type ViewSettings } from './state.ts'
 import css from './viewer.module.css'
 
@@ -35,19 +37,26 @@ export interface AtomStageProps {
 const NO_INSETS: ViewInsets = { top: 0, right: 0, bottom: 0, left: 0 }
 const reducedMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/** Hosts one AtomView. Frames go straight from the player to the view, without rendering React. */
+/**
+ * Hosts one AtomView. Frames go straight from the player to the view, without rendering React.
+ * Another player takes over the same view, so the camera stays and the old frame is up until the new one arrives.
+ */
 export function AtomStage(props: AtomStageProps): ReactElement {
-  const { player, createAtomView, settings, theme, background, selection, topology } = props
-  const host = useRef<HTMLDivElement>(null), stage = useRef<StageHandle>(undefined)
-  const latest = useRef(props)
-  useLayoutEffect(() => { latest.current = props })
+  const { player, createAtomView, settings, theme, background, selection, topology } = props, quality = useQuality()
+  const host = useRef<HTMLDivElement>(null), stage = useRef<StageHandle & { draw(): void }>(undefined)
+  const latest = useRef({ ...props, quality })
+  useLayoutEffect(() => { latest.current = { ...props, quality } })
 
   useEffect(() => {
     const element = host.current
     if (element === null) return
-    const read = (): AtomStageProps => latest.current
-    const style = (forTopology: Topology): Partial<AtomViewStyle> => ({ ...viewStyle(read().settings, forTopology, read().theme, read().background), insets: read().insets?.() ?? NO_INSETS, showAxes: false, quality: 'auto' })
-    let shownTopology = player.getSnapshot().frame?.topology ?? read().topology, view: AtomView
+    const read = (): typeof latest.current => latest.current
+    const insets = (): ViewInsets => {
+      const covered = read().insets?.() ?? NO_INSETS
+      return read().settings.showCell ? withLabelRoom(covered) : covered
+    }
+    const style = (forTopology: Topology): Partial<AtomViewStyle> => ({ ...viewStyle(read().settings, forTopology, read().theme, read().background), insets: insets(), showAxes: false, quality: read().quality })
+    let shownTopology = read().player.getSnapshot().frame?.topology ?? read().topology, view: AtomView
     // A disposed view leaves its canvas unusable, so each view gets its own.
     const canvas = document.createElement('canvas')
     element.prepend(canvas)
@@ -58,7 +67,7 @@ export function AtomStage(props: AtomStageProps): ReactElement {
     }
     let placed = false, untouched = read().camera === undefined, width = 0, height = 0, drawn: unknown, down: { readonly x: number; readonly y: number } | undefined, pickToken = 0
     const fit = (animate: boolean): void => {
-      view.setStyle({ insets: read().insets?.() ?? NO_INSETS })
+      view.setStyle({ insets: insets() })
       view.fit({ animate: animate && !reducedMotion() })
       untouched = true
     }
@@ -74,12 +83,12 @@ export function AtomStage(props: AtomStageProps): ReactElement {
       width = element.clientWidth; height = element.clientHeight
       if (width === 0 || height === 0) return
       view.resize(width, height, devicePixelRatio)
-      view.setStyle({ insets: read().insets?.() ?? NO_INSETS })
+      view.setStyle({ insets: insets() })
       if (!placed) place()
       else if (untouched) fit(false)
     }
     const draw = (): void => {
-      const { frame } = player.getSnapshot()
+      const { frame } = read().player.getSnapshot()
       if (frame === undefined || frame === drawn) return
       const next = frame.topology ?? read().topology
       if (next !== shownTopology) {
@@ -120,12 +129,12 @@ export function AtomStage(props: AtomStageProps): ReactElement {
     addEventListener('resize', onZoom)
     const observer = new ResizeObserver(resize)
     observer.observe(element)
-    const offs = [player.subscribe(draw), view.on('context', state => { read().onContext?.(state) })]
-    stage.current = { view, fit: () => { fit(true) }, refit: () => { if (untouched) fit(true) }, moved: () => { untouched = false } }
+    const off = view.on('context', state => { read().onContext?.(state) })
+    stage.current = { view, draw, fit: () => { fit(true) }, refit: () => { if (untouched) fit(true) }, moved: () => { untouched = false } }
     read().onStage(stage.current)
     return () => {
       pickToken = -1
-      for (const off of offs) off()
+      off()
       observer.disconnect()
       removeEventListener('resize', onZoom)
       stage.current = undefined
@@ -133,9 +142,14 @@ export function AtomStage(props: AtomStageProps): ReactElement {
       canvas.remove()
       read().onStage(undefined)
     }
-  }, [player, createAtomView])
+  }, [createAtomView])
 
-  useEffect(() => { stage.current?.view.setStyle(viewStyle(settings, topology, theme, background)) }, [settings, topology, theme, background])
+  useEffect(() => {
+    const draw = (): void => { stage.current?.draw() }
+    draw()
+    return player.subscribe(draw)
+  }, [player])
+  useEffect(() => { stage.current?.view.setStyle({ ...viewStyle(settings, topology, theme, background), quality }) }, [settings, topology, theme, background, quality])
   useEffect(() => { stage.current?.view.setSelection(selection) }, [selection])
 
   return <div className={css.canvas} ref={host} />
