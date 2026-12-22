@@ -34,6 +34,8 @@ import { TrajectoryFigure, TrajectoryViewer } from '@dsh-slop/trajectory-ui'
 
 Playback keeps time. When frames arrive too slowly, it skips some and shows the real rate. Frames are cached up to `cacheBytes` (192 MB in the viewer, 64 MB in a figure).
 
+The model is fitted into the area that the panels leave free. A figure keeps the place of its timeline free from the start, unless the file has one frame. When atoms are selected, the view fits again above their card, but only while nobody has moved the camera.
+
 Keys, while the viewer has focus: Space plays, Left and Right step, Page Up and Page Down move ten frames, Home and End jump. Shift with arrows rotates, `+` and `-` zoom, `X` `Y` `Z` `0` set the view, `F` fits it, Escape clears the selection.
 
 ## Development

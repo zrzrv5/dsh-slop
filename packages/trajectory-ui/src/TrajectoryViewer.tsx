@@ -161,6 +161,12 @@ function Workspace(props: ReadyProps & { readonly player: TrajectoryPlayer }): R
   const select = useCallback((atom: number): void => {
     setSelection(held => held.includes(atom) ? held.filter(other => other !== atom) : held.length >= 2 ? [atom] : [...held, atom])
   }, [])
+  // The card covers more of the stage when it appears or gains the distance. Clearing it moves nothing.
+  const selected = useRef(0)
+  useLayoutEffect(() => {
+    if (selection.length > selected.current) stage?.refit()
+    selected.current = selection.length
+  }, [selection, stage])
   const onPick = useCallback((pick: { readonly atom: number } | null): void => { if (pick === null) setSelection([]); else select(pick.atom) }, [select])
 
   const look = useCallback((direction: ViewDirection): void => {

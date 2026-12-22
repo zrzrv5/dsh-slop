@@ -1,4 +1,4 @@
-import type { AtomView, CameraState, CreateAtomView, Frame, TrajectoryClient } from '@dsh-slop/workbench-contract'
+import type { AtomView, CameraState, CreateAtomView, Frame, TrajectoryClient, ViewInsets } from '@dsh-slop/workbench-contract'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { AtomStage, type StageHandle } from './AtomStage.tsx'
 import { IconButton } from './controls.tsx'
@@ -70,6 +70,12 @@ function ReadyFigure(props: ReadyFigureProps): ReactElement {
   // The wanted frame may not be indexed yet, and a shorter file than expected ends the wait at its last frame.
   const settled = progress.complete || progress.failure !== undefined
   const index = moved ?? (settled ? Math.max(0, Math.min(start, progress.indexedFrames - 1)) : start), ready = index < progress.indexedFrames
+  // The timeline's place is kept free from the start, so the model neither moves nor hides when 3D starts.
+  const shelf = useRef<HTMLDivElement>(null), hasTimeline = progress.indexedFrames > 1 || !settled
+  const insets = useCallback((): ViewInsets => {
+    const bottom = !hasTimeline || box.current === null || shelf.current === null ? 0 : box.current.getBoundingClientRect().bottom - shelf.current.getBoundingClientRect().top
+    return { top: 0, right: 0, bottom: Math.max(0, bottom), left: 0 }
+  }, [hasTimeline])
   useEffect(() => {
     if (picture !== undefined || !ready) return
     const controller = new AbortController()
@@ -153,9 +159,8 @@ function ReadyFigure(props: ReadyFigureProps): ReactElement {
         {live
           ? (
             <>
-              <AtomStage player={player} topology={topology} createAtomView={props.createAtomView} settings={settings} theme={theme} background={null} selection={[]} camera={camera.current} onStage={onStage} onUnavailable={() => { setFlat(true); setPhase('still'); setPlayer(undefined) }} />
+              <AtomStage player={player} topology={topology} createAtomView={props.createAtomView} settings={settings} theme={theme} background={null} selection={[]} camera={camera.current} insets={insets} onStage={onStage} onUnavailable={() => { setFlat(true); setPhase('still'); setPlayer(undefined) }} />
               <IconButton className={css.stop} label={t.stop3d} onClick={() => { void stop() }}><CloseIcon size={16} /></IconButton>
-              {progress.indexedFrames > 1 && <div className={css.timeline}><Timeline player={player} sources={client.header.sources} t={t} simple /></div>}
             </>
           )
           : (
@@ -163,11 +168,12 @@ function ReadyFigure(props: ReadyFigureProps): ReactElement {
               {picture !== undefined
                 ? <img src={picture} alt="" />
                 : frame !== undefined
-                  ? <StillCanvas player={feed} topology={topology} settings={settings} theme={theme} />
+                  ? <StillCanvas player={feed} topology={topology} settings={settings} theme={theme} insets={insets} />
                   : !failed && <SourceState source={{ status: 'loading', ...(ready ? {} : { bytesRead: progress.bytesRead, bytesTotal: progress.bytesTotal }) }} t={t} onRetry={undefined} onSignIn={undefined} />}
               {!flat && (picture !== undefined || frame !== undefined) && <button type="button" className={css.start} aria-label={`${t.start3d}: ${caption ?? name}`} disabled={phase === 'starting'} onClick={() => { void begin() }}><span><AtomsIcon size={16} />{t.start3d}</span></button>}
             </>
           )}
+        {hasTimeline && <div className={css.shelf} ref={shelf}>{live && <Timeline player={player} sources={client.header.sources} t={t} simple />}</div>}
       </div>
       <figcaption>
         <div>

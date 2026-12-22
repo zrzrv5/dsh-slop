@@ -149,6 +149,60 @@ describe('atoms', () => {
   })
 })
 
+describe('the selection card', () => {
+  /** Only the overlay above the timeline has a height; it covers the lowest 200 px. */
+  const cover = (): void => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return this.querySelector('table') !== null && this.querySelector('canvas') === null ? new DOMRect(0, 600, 1200, 200) : new DOMRect(0, 0, 1200, 800)
+    })
+  }
+  const pick = async (view: { hit: unknown; canvas: HTMLCanvasElement }, atom: number): Promise<void> => { Object.assign(view, { hit: { atom, position: [0, 0, 0] } }); await click(view.canvas) }
+
+  it('refits the model above it while the camera is as fitted', async () => {
+    const { view } = await open()
+    cover()
+    // A drag that began elsewhere and passes over the picture moves no camera.
+    fireEvent.pointerMove(view().canvas, { clientX: 90, clientY: 5, buttons: 1 })
+    fireEvent.pointerDown(view().canvas, { clientX: 5, clientY: 5, buttons: 1 })
+    fireEvent.pointerMove(view().canvas, { clientX: 7, clientY: 5, buttons: 1 })
+    await pick(view(), 3)
+    expect(view()).toMatchObject({ fits: 2, animated: true, style: { insets: { bottom: 200 } } })
+    await pick(view(), 9)
+    expect(view().fits).toBe(3)
+    press('Escape')
+    expect(view().fits).toBe(3)
+  })
+
+  it('does not animate with reduced motion', async () => {
+    const { view } = await open()
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
+    await pick(view(), 3)
+    expect(view()).toMatchObject({ fits: 2, animated: false })
+  })
+
+  it('leaves a camera alone that a person moved', async () => {
+    const { view } = await open(), { canvas } = view()
+    fireEvent.pointerDown(canvas, { clientX: 5, clientY: 5, buttons: 1 })
+    fireEvent.pointerMove(canvas, { clientX: 60, clientY: 5, buttons: 1 })
+    fireEvent.pointerUp(canvas, { clientX: 60, clientY: 5 })
+    await pick(view(), 3)
+    expect(screen.getByRole('table')).toBeTruthy()
+    expect(view().fits).toBe(1)
+  })
+})
+
+it('copies the picture to a stubbed clipboard', async () => {
+  const write = vi.fn(async () => {})
+  vi.stubGlobal('ClipboardItem', class { constructor(readonly items: Record<string, unknown>) {} })
+  vi.stubGlobal('navigator', { clipboard: { write } })
+  const { view } = await open()
+  fireEvent.click(screen.getByRole('button', { name: 'Copy image' }))
+  await settle()
+  expect(write).toHaveBeenCalledOnce()
+  expect(view().captures).toBe(1)
+  expect(screen.getByText('Image copied')).toBeTruthy()
+})
+
 describe('reading and connection', () => {
   it('keeps loaded frames usable and offers a retry when reading stops', async () => {
     vi.useFakeTimers()

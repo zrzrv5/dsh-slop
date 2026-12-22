@@ -4,7 +4,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TrajectoryFigure, type TrajectoryFigureProps, type ViewerState } from '../src/index.ts'
+import * as drawing from '../src/still.ts'
 import { fakeRenderer, flush, installBrowser, intersections, manualClient } from './support.ts'
+
+vi.mock('../src/still.ts', { spy: true })
 
 beforeEach(() => { installBrowser({ width: 640, height: 400 }) })
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
@@ -57,6 +60,24 @@ describe('a figure in a Chat', () => {
     await settle()
     fireEvent.click(screen.getByRole('button', { name: 'Open in sidebar' }))
     expect(opened[0]).toMatchObject({ frame: 5, camera: renderer.live()[0]!.camera })
+  })
+
+  it('keeps the place of the timeline free in the still and in 3D, unless there is one frame', async () => {
+    const size = (own: number, box: number): DOMRect => new DOMRect(0, own, 640, box - own)
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { return this.className.includes('shelf') ? size(348, 390) : size(0, 400) })
+    const still = vi.spyOn(drawing, 'drawStill').mockImplementation(() => {})
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ createImageData: () => ({}), putImageData() {} } as unknown as RenderingContext)
+    const centre = (): number => { const { target, up } = still.mock.calls.at(-1)![4]; return target[0] * up[0] + target[1] * up[1] + target[2] * up[2] }
+    const many = await show()
+    const lifted = centre()
+    await start('Run 1')
+    expect(many.live()[0]!.style.insets.bottom).toBe(52)
+    cleanup()
+    const single = await show(1, { source: { status: 'ready', client: mockTrajectory({ atoms: 8, frames: 1 }) } })
+    // The view looks lower than the model's centre, so the model stands higher.
+    expect(lifted).toBeLessThan(centre())
+    await start('Run 1')
+    expect(single.live()[0]!.style.insets.bottom).toBe(0)
   })
 
   it('stays a still picture without WebGL', async () => {
