@@ -13,6 +13,9 @@ import {
 import { controlSocketPath, sshBaseArgv, validateLocalKeyFilePath, validateSshTarget, type OpenSshTarget } from '@dsh-slop/operations'
 import type { AuthFlowSeam, ConnectionLeaseRecord, ConnectionProfileSource, ConnectionState, ProcessDriver, SshConnectionProfile } from './types.ts'
 import { sshDiagnostic } from './ssh-diagnostic.ts'
+import { MasterOnlySession, SessionRetry, SshConnectionError } from './ssh-session.ts'
+
+export { SessionLimitError, SshConnectionError } from './ssh-session.ts'
 
 interface LiveConnection {
   readonly profile: SshConnectionProfile
@@ -28,10 +31,6 @@ interface LiveConnection {
 }
 
 const APP_MANAGED_MASTER_POLICY_VERSION = 1
-
-export class SshConnectionError extends Error {
-  constructor(readonly code: 'HOST_KEY_REQUIRED' | 'HOST_KEY_CHANGED' | 'AUTH_REQUIRED' | 'CONNECTION_UNAVAILABLE', message: string) { super(message) }
-}
 
 function safeAlias(alias: string): void {
   validateSshTarget(alias)
@@ -103,6 +102,16 @@ function uuidV7Like(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
 
+/** Stop waiting when the caller cancels. Other callers may still need the work. */
+async function interruptible(work: Promise<void>, signal: AbortSignal | undefined): Promise<void> {
+  if (signal === undefined) return await work
+  let abort!: () => void
+  const cancelled = new Promise<never>((_resolve, reject) => { abort = () => reject(signal.reason) })
+  signal.addEventListener('abort', abort, { once: true })
+  if (signal.aborted) abort()
+  try { await Promise.race([work, cancelled]) } finally { signal.removeEventListener('abort', abort) }
+}
+
 function stderrText(result: { stderr: Uint8Array }): string { return Buffer.from(result.stderr).toString('utf8') }
 
 function classifySshFailure(stderr: string, stage: 'connect' | 'command' = 'connect'): SshConnectionError {
@@ -129,6 +138,8 @@ export class OpenSshBroker {
   private readonly connections = new Map<MachineId, LiveConnection>()
   private readonly leaseIndex = new Map<ConnectionLeaseId, LiveConnection>()
   private socketRootReady: Promise<void> | undefined
+  /** Set by the Host: free sessions that are kept only for speed, after the server refused one. */
+  releaseIdleSessions?: (machineId: MachineId) => void
 
   constructor(
     private readonly profiles: ConnectionProfileSource,
@@ -151,17 +162,19 @@ export class OpenSshBroker {
       connection = { profile, identityDigest, ...(socketPath === undefined ? {} : { socketPath }), state: 'disconnected', leases: new Map(), channels: 0, connectPromise: undefined, lastUsedAt: Date.now() }
       this.connections.set(machineId, connection)
     }
-    if (profile.ownership === 'app-managed' && connection.state !== 'ready') {
-      connection.reconcilePromise ??= this.reconcileOwnedMaster(connection).finally(() => {
-        if (connection !== undefined) delete connection.reconcilePromise
-      })
+    await this.makeReady(connection, timeoutSeconds)
+    return this.grantLease(connection, principalId)
+  }
+
+  private async makeReady(connection: LiveConnection, timeoutSeconds?: number): Promise<void> {
+    if (connection.profile.ownership === 'app-managed' && connection.state !== 'ready') {
+      connection.reconcilePromise ??= this.reconcileOwnedMaster(connection).finally(() => { delete connection.reconcilePromise })
     }
     await connection.reconcilePromise
     if (connection.state !== 'ready') {
-      connection.connectPromise ??= this.establish(connection, timeoutSeconds).finally(() => { if (connection !== undefined) connection.connectPromise = undefined })
+      connection.connectPromise ??= this.establish(connection, timeoutSeconds).finally(() => { connection.connectPromise = undefined })
       await connection.connectPromise
     }
-    return this.grantLease(connection, principalId)
   }
 
   /**
@@ -325,27 +338,48 @@ export class OpenSshBroker {
     return await this.connect(lease.machineId, principalId)
   }
 
+  /**
+   * Run one remote command. On an app-owned master it uses only that connection: a refused
+   * session is retried, and a master that is gone is re-established once through the ordinary
+   * BatchMode path. Both happen only when the command certainly did not start.
+   */
   async run(leaseId: ConnectionLeaseId, remoteArgv: readonly string[], stdin: Uint8Array | undefined, timeoutMs: number, maxOutputBytes: number, signal?: AbortSignal): Promise<Awaited<ReturnType<ProcessDriver['capture']>>> {
-    const { profile, socketPath } = this.requireLease(leaseId)
     if (remoteArgv.length === 0 || remoteArgv.some(value => value.length === 0 || value.includes('\0'))) throw new Error('remote argv must be nonempty and NUL-free')
-    const base = sshBaseArgv(openSshTarget(profile), socketPath)
-    const result = await this.driver.capture({ argv: [...base, ...remoteArgv], cwd: this.cwd, ...(stdin === undefined ? {} : { stdin }), timeoutMs, maxOutputBytes, ...(signal === undefined ? {} : { signal }) })
-    // A deadline-owned termination may make OpenSSH exit 255. Preserve the
-    // caller's stronger timeout classification instead of rewriting it as a
-    // connection failure and provoking blind reconnect/retry loops.
-    if (result.timedOut) return result
-    if (result.exitCode === 255) {
-      const failure = classifySshFailure(stderrText(result), 'command')
-      if (failure.code === 'CONNECTION_UNAVAILABLE') {
-        const live = this.leaseIndex.get(leaseId)
-        if (live !== undefined) {
+    const deadline = Date.now() + timeoutMs
+    const retry = new SessionRetry(deadline, signal)
+    let reconnected = false
+    for (let remainingMs = timeoutMs; ; remainingMs = Math.max(1, deadline - Date.now())) {
+      const { profile, socketPath } = this.requireLease(leaseId)
+      const [ssh, ...base] = sshBaseArgv(openSshTarget(profile), socketPath)
+      const shared = profile.ownership === 'app-managed' ? new MasterOnlySession() : undefined
+      const result = await this.driver.capture({ argv: [ssh!, ...(shared?.argv ?? []), ...base, ...remoteArgv], cwd: this.cwd, ...(stdin === undefined ? {} : { stdin }), timeoutMs: remainingMs, maxOutputBytes, ...(signal === undefined ? {} : { signal }) })
+      // A deadline-owned termination may make OpenSSH exit 255. Preserve the
+      // caller's stronger timeout classification instead of rewriting it as a
+      // connection failure and provoking blind reconnect/retry loops.
+      if (result.timedOut || result.exitCode !== 255) return result
+      const outcome = shared?.outcome(stderrText(result)) ?? 'opened'
+      const live = this.leaseIndex.get(leaseId)
+      const current = live !== undefined && !this.closed && this.connections.get(profile.machineId) === live
+      if (outcome === 'refused') {
+        this.releaseIdleSessions?.(profile.machineId)
+        await retry.wait()
+      } else if (outcome === 'no-master' && current && !reconnected) {
+        reconnected = true
+        if (live.state === 'ready') live.state = 'stale'
+      } else {
+        const failure = classifySshFailure(stderrText(result), outcome === 'no-master' ? 'connect' : 'command')
+        if (failure.code === 'CONNECTION_UNAVAILABLE' && live !== undefined) {
           live.state = 'stale'
           live.message = failure.message
         }
+        throw failure
       }
-      throw failure
+      // Another command may have marked the connection stale while this one waited.
+      if (current && live.state !== 'ready') {
+        const seconds = Math.min(profile.connectTimeoutSeconds + 5, Math.max(1, deadline - Date.now()) / 1_000)
+        await interruptible(this.makeReady(live, seconds), signal)
+      }
     }
-    return result
   }
 
   async beginAuth(machineId: MachineId, principalId: PrincipalId): Promise<Readonly<{ flowId: string; expiresAt: string }>> {

@@ -181,6 +181,7 @@ export async function createMachineHost(options: CreateMachineHostOptions): Prom
     ...(native === undefined ? {} : { nativeTransfer: nativeSftpTransfer(native) }),
   })
   const machineIo = createMachineIo(channels)
+  broker.releaseIdleSessions = machineIo.releaseIdle
   const keepAlive = new AbortController()
   let renewing = false
   const keepAliveTimer = setInterval(() => {
