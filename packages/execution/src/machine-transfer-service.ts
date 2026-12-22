@@ -11,6 +11,7 @@ import {
   type MachineId,
 } from '@dsh-slop/core'
 import type { OpenSshBroker } from './ssh-broker.ts'
+import { MasterOnlySession, SessionRetry } from './ssh-session.ts'
 import type { ConnectionLeaseRecord, SshConnectionProfile } from './types.ts'
 import { sshPathValue } from '@dsh-slop/operations'
 
@@ -45,7 +46,7 @@ export interface MachineTransferResult {
   readonly terminalOutput: string
 }
 
-type TransferBroker = Pick<OpenSshBroker, 'connect' | 'release' | 'requireLease' | 'run'>
+type TransferBroker = Pick<OpenSshBroker, 'connect' | 'release' | 'requireLease' | 'run' | 'releaseIdleSessions'>
 
 export interface MachineTransferServiceOptions {
   readonly broker: TransferBroker
@@ -97,6 +98,7 @@ export class MachineTransferService {
     const machineIds = [...new Set([source, destination]
       .filter((value): value is Extract<MachineTransferEndpoint, { kind: 'machine' }> => value.kind === 'machine')
       .map(value => value.machineId))]
+    const deadline = Date.now() + timeoutMs
     const leases: RemoteLease[] = []
     let configRoot: string | undefined
     try {
@@ -115,7 +117,8 @@ export class MachineTransferService {
       configRoot = await mkdtemp(join(tmpdir(), 'dsh-slop-scp-'))
       const configPath = join(configRoot, 'ssh_config')
       const aliases = new Map(leases.map((value, index) => [value.machineId, `dsh-slop-transfer-${index + 1}`]))
-      await writeFile(configPath, sshConfig(leases, aliases), { encoding: 'utf8', mode: 0o600 })
+      const shared = new MasterOnlySession()
+      await writeFile(configPath, sshConfig(leases, aliases, shared), { encoding: 'utf8', mode: 0o600 })
       const argv = [
         'scp',
         ...(request.protocol === 'scp' ? ['-O'] : []),
@@ -126,67 +129,70 @@ export class MachineTransferService {
         scpOperand(source, aliases, request.protocol),
         scpOperand(destination, aliases, request.protocol),
       ]
-      const terminal = await this.options.subprocess.spawnTerminal({
-        argv: await this.options.prepareCommand?.(argv) ?? argv,
-        cwd: this.options.cwd,
-        rows: 24,
-        cols: 100,
-        terminalType: 'dumb',
-        graceMs: 5_000,
-      })
-      const controller = new AbortController()
-      let timedOut = false
-      const abort = (): void => controller.abort(request.signal?.reason)
-      if (request.signal?.aborted) abort()
-      else request.signal?.addEventListener('abort', abort, { once: true })
-      const timer = setTimeout(() => {
-        timedOut = true
-        controller.abort(new Error('transfer timed out'))
-      }, timeoutMs)
-      let termination: Promise<void> | undefined
-      const terminate = (): void => { termination ??= terminal.terminate() }
-      controller.signal.addEventListener('abort', terminate, { once: true })
-      if (controller.signal.aborted) terminate()
-      const decoder = new StringDecoder('utf8')
-      let terminalOutput = ''
-      const readOutput = (async (): Promise<void> => {
-        for await (const raw of terminal.output) {
-          const text = decoder.write(Buffer.isBuffer(raw) ? raw : Buffer.from(raw as Uint8Array))
-          terminalOutput = boundedTail(terminalOutput + text)
-          if (text.length > 0) request.onProgress?.(text)
+      const retry = new SessionRetry(deadline, request.signal)
+      while (true) {
+        const copied = await this.runScp(argv, Math.max(1, deadline - Date.now()), request)
+        // scp opens its sessions before it copies anything, so a refused one left both sides unchanged.
+        if (copied.timedOut || copied.exitCode === 0 || shared.outcome(copied.terminalOutput) !== 'refused') {
+          return { kind: 'completed', source, destination, entryKind, relayedThroughHost: source.kind === 'machine' && destination.kind === 'machine', ...copied }
         }
-        const tail = decoder.end()
-        terminalOutput = boundedTail(terminalOutput + tail)
-        if (tail.length > 0) request.onProgress?.(tail)
-      })()
-      try {
-        const [outcome] = await Promise.all([terminal.done, readOutput])
-        if (request.signal?.aborted) request.signal.throwIfAborted()
-        return {
-          kind: 'completed',
-          source,
-          destination,
-          entryKind,
-          relayedThroughHost: source.kind === 'machine' && destination.kind === 'machine',
-          exitCode: outcome.exitCode,
-          signal: outcome.signal,
-          timedOut,
-          terminalOutput,
-        }
-      } finally {
-        clearTimeout(timer)
-        request.signal?.removeEventListener('abort', abort)
-        controller.signal.removeEventListener('abort', terminate)
-        if (controller.signal.aborted) {
-          terminate()
-          await termination?.catch(() => undefined)
-        }
+        for (const { machineId } of leases) this.options.broker.releaseIdleSessions?.(machineId)
+        await retry.wait()
       }
     } finally {
       if (configRoot !== undefined) await rm(configRoot, { recursive: true, force: true }).catch(() => undefined)
       await Promise.all(leases.map(async value => {
         await this.options.broker.release(value.lease.id, LOCAL_OWNER_PRINCIPAL_ID).catch(() => undefined)
       }))
+    }
+  }
+
+  private async runScp(argv: readonly string[], timeoutMs: number, request: MachineTransferRequest): Promise<Pick<MachineTransferResult, 'exitCode' | 'signal' | 'timedOut' | 'terminalOutput'>> {
+    const terminal = await this.options.subprocess.spawnTerminal({
+      argv: await this.options.prepareCommand?.(argv) ?? argv,
+      cwd: this.options.cwd,
+      rows: 24,
+      cols: 100,
+      terminalType: 'dumb',
+      graceMs: 5_000,
+    })
+    const controller = new AbortController()
+    let timedOut = false
+    const abort = (): void => controller.abort(request.signal?.reason)
+    if (request.signal?.aborted) abort()
+    else request.signal?.addEventListener('abort', abort, { once: true })
+    const timer = setTimeout(() => {
+      timedOut = true
+      controller.abort(new Error('transfer timed out'))
+    }, timeoutMs)
+    let termination: Promise<void> | undefined
+    const terminate = (): void => { termination ??= terminal.terminate() }
+    controller.signal.addEventListener('abort', terminate, { once: true })
+    if (controller.signal.aborted) terminate()
+    const decoder = new StringDecoder('utf8')
+    let terminalOutput = ''
+    const readOutput = (async (): Promise<void> => {
+      for await (const raw of terminal.output) {
+        const text = decoder.write(Buffer.isBuffer(raw) ? raw : Buffer.from(raw as Uint8Array))
+        terminalOutput = boundedTail(terminalOutput + text)
+        if (text.length > 0) request.onProgress?.(text)
+      }
+      const tail = decoder.end()
+      terminalOutput = boundedTail(terminalOutput + tail)
+      if (tail.length > 0) request.onProgress?.(tail)
+    })()
+    try {
+      const [outcome] = await Promise.all([terminal.done, readOutput])
+      if (request.signal?.aborted) request.signal.throwIfAborted()
+      return { exitCode: outcome.exitCode, signal: outcome.signal, timedOut, terminalOutput }
+    } finally {
+      clearTimeout(timer)
+      request.signal?.removeEventListener('abort', abort)
+      controller.signal.removeEventListener('abort', terminate)
+      if (controller.signal.aborted) {
+        terminate()
+        await termination?.catch(() => undefined)
+      }
     }
   }
 
@@ -243,16 +249,18 @@ function requireRemoteLease(leases: readonly RemoteLease[], machineId: MachineId
   return value
 }
 
-function sshConfig(leases: readonly RemoteLease[], aliases: ReadonlyMap<MachineId, string>): string {
+function sshConfig(leases: readonly RemoteLease[], aliases: ReadonlyMap<MachineId, string>, shared: MasterOnlySession): string {
   return leases.map(value => {
     const alias = aliases.get(value.machineId)
     if (alias === undefined) throw new Error('Machine transfer SSH alias was not assigned.')
     return [
       `Host ${alias}`,
-      // A live ControlPath is the destination. The unroutable fallback keeps a
-      // vanished master from silently opening a fresh network connection.
+      // A live ControlPath is the destination. The failing proxy keeps a vanished
+      // or full master from silently opening a fresh network connection.
       '  HostName 127.0.0.1',
       '  Port 1',
+      `  ProxyCommand ${shared.proxyCommand}`,
+      '  LogLevel ERROR',
       `  ControlPath ${sshPathValue(value.socketPath)}`,
       '  ControlMaster no',
       '  BatchMode yes',
