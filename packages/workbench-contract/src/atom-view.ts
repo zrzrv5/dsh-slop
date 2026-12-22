@@ -20,6 +20,14 @@ export interface ClipPlane {
   readonly max: number
 }
 
+/** CSS pixels of the canvas covered by floating controls. */
+export interface ViewInsets {
+  readonly top: number
+  readonly right: number
+  readonly bottom: number
+  readonly left: number
+}
+
 export interface AtomViewStyle {
   readonly representation: Representation
   readonly radiusScale: number
@@ -34,6 +42,8 @@ export interface AtomViewStyle {
   /** `#rrggbb`, or null for a transparent canvas. */
   readonly background: string | null
   readonly theme: 'light' | 'dark'
+  /** `fit` and the axis indicator use the area left uncovered. Default 0 on every side. Changing it does not move the camera. */
+  readonly insets: ViewInsets
 }
 
 export interface AtomPick {
@@ -81,7 +91,10 @@ export interface AtomView {
   /** PNG of the current view. */
   capture(options?: { readonly scale?: number; readonly transparent?: boolean }): Promise<Blob>
   on<K extends keyof AtomViewEvents>(event: K, listener: (value: AtomViewEvents[K]) => void): () => void
-  /** Releases the WebGL context at once so another view can use it. */
+  /**
+   * Releases the WebGL context at once so another view can start.
+   * The canvas cannot host another view afterwards: mount a new `<canvas>`, also for React StrictMode's second mount.
+   */
   dispose(): void
 }
 
