@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { runPackageManager } from './package-manager.mjs'
+import { verifyNotices } from './third-party-notices.mjs'
 import { createHash } from 'node:crypto'
 import { access, cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -94,6 +95,7 @@ try {
     const entryFile = typeof main === 'string' ? main : main?.default ?? manifest.main
     if (typeof entryFile === 'string') bundledEntries.set(name, entryFile.replace(/^\.\//u, ''))
   }
+  await verifyNotices(join(stage, 'node_modules'), bundled.keys())
   for (const [name, entry] of nativeSshPackages) {
     const target = join(stage, 'node_modules', name)
     await mkdir(target, { recursive: true })
@@ -111,12 +113,12 @@ try {
   }
   for (const file of ['cordis.patch.yml', 'locale']) await cp(join(bundle.path, file), join(stage, file), { recursive: true })
   await anchorBundledEntries(join(stage, 'cordis.patch.yml'), bundledEntries)
-  for (const file of ['README.md', 'README.zh-CN.md', 'INSTALL.md', 'LICENSE']) await cp(join(root, file), join(stage, file))
+  for (const file of ['README.md', 'README.zh-CN.md', 'INSTALL.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md']) await cp(join(root, file), join(stage, file))
   const manifest = {
     name: 'dsh-slop', version: bundle.manifest.version, description: 'Machine, Knowledge, Queue and Workbench for DeepSeek Harness.',
     license: 'MIT', type: 'module', engines: { ...(await readJson(join(root, 'package.json'))).engines, ...bundle.manifest.engines },
     repository: { type: 'git', url: 'git+https://github.com/zrzrv5/dsh-slop.git' },
-    exports: bundle.manifest.exports, files: ['cordis.patch.yml', 'locale', 'INSTALL.md', 'README.zh-CN.md'], dsh: bundle.manifest.dsh,
+    exports: bundle.manifest.exports, files: ['cordis.patch.yml', 'locale', 'INSTALL.md', 'README.zh-CN.md', 'THIRD_PARTY_NOTICES.md'], dsh: bundle.manifest.dsh,
     dependencies: { ...dependencies, ...Object.fromEntries([...bundled].map(([name, entry]) => [name, entry.manifest.version])) },
     peerDependencies: peers, bundledDependencies: [...bundled.keys(), ...nativeSshPackages.keys()],
   }

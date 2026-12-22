@@ -38,6 +38,7 @@ try {
   for (const name of ['ssh2', 'asn1', 'bcrypt-pbkdf', 'safer-buffer', 'tweetnacl']) {
     assert(archivePaths.includes(`package/node_modules/${name}/LICENSE`), `${name} license must remain in the plugin`)
   }
+  assert(archivePaths.includes('package/THIRD_PARTY_NOTICES.md'), 'Licences of bundled packages must be in the plugin')
   // A harmless pre-existing dependency exercises profile preservation without
   // introducing a provider or account into the test.
   run(process.execPath, [cli, 'plugin', '--profile', 'web', 'add', 'is-number@7.0.0'])
