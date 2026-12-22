@@ -53,10 +53,15 @@
 .slop-chat-observation button:disabled { cursor: wait; opacity: .5; }
 .slop-chat-job-evidence { border-top: 1px solid var(--dsw-alias-border-l2); padding-top: 4px; margin-top: 4px; }
 .slop-chat-job-evidence pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 160px; overflow: auto; font-size: 13px; line-height: 20px; }
-.slop-remote-shell { color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 20px; min-width: 0; }
+.slop-remote-shell { container-type: inline-size; color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 20px; min-width: 0; }
 .slop-shell-summary { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .slop-shell-summary > span { flex: none; white-space: nowrap; }
 .slop-shell-preview { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slop-shell-brief { display: none; }
+@container (max-width: 480px) {
+  .slop-shell-wide { display: none; }
+  .slop-shell-brief { display: inline; }
+}
 .slop-remote-shell pre { margin: 0; padding: 7px 10px; white-space: pre; overflow-wrap: normal; font: 13px/20px var(--ds-font-family-code); max-height: 300px; overflow: auto; }
 .slop-remote-shell .slop-shell-command { max-height: none; }
 .slop-remote-shell code { font: inherit; color: inherit; }
