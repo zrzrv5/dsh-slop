@@ -34,7 +34,7 @@ DSH's own sidebar terminal provides the UI, reconnection, themes and phone input
 - The launcher file and socket are owner-only and are removed when the workbench stops. The launcher also carries a random token. Windows named pipes have no owner-only directory, so there the token alone admits a launcher.
 - **Open terminal here** first tells the Host, in an authenticated request, which Machine and folder the Session's next launcher opens. That target is used once and expires after a minute. A launcher without a target lists the connected Machines.
 - A launcher opens a shell only on a Machine that is already connected. A lost connection leaves the output on screen and offers the same folder again.
-- Files, terminals and the Agent share eight sessions per connection. At most four are terminals, so files and the Agent always have room. `busy` offers a retry and never a sign-in.
+- Files, terminals and the Agent share eight sessions per connection. At most four are terminals, so files and the Agent always have room. `busy` offers a retry and never a sign-in. A server may allow fewer sessions. A command of the Agent then takes over unused file channels or waits a few seconds, but it never closes a terminal or an open file.
 
 Tested on macOS only. The Windows and Linux launchers have unit tests for their text but have not run there.
 
