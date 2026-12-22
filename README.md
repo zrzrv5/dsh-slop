@@ -15,6 +15,8 @@ Agents are already good at writing shell commands and processing data, and I don
 | **Doing it your way** | The Agent doesn't know how your group works | Skills and Knowledge record your procedures and experience |
 | **Seeing the result** | In the end, a person has to judge whether it is right | View files, edit inputs and play trajectories right next to the Chat |
 
+The Agent runs on your own computer. Nothing is installed or left running on the cluster. Its commands still run on the login node, so leave heavy work to the scheduler.
+
 The last one matters most to me. Coding tools are moving from the editor to the chat. The space for looking at files keeps shrinking, and checking mostly means reading diffs. That may be enough for code, but mistakes in a simulation often don't show up in a diff: overlapping atoms, a wrong cell, a structure that has fallen apart. One look at the trajectory reveals them; reading the chat doesn't.
 
 My worry is that the more work checking takes, the less of it people do. So DSH-SLOP doesn't judge your results for you. It just makes it easier to look for yourself.
