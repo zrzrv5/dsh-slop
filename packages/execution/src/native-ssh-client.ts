@@ -3,7 +3,7 @@ import ssh2, { type Client as SshClient, type AnyAuthMethod, type Authentication
 import type { NativeAuthPrompt } from './native-auth-flow.ts'
 import type { NativeSshConfig } from './native-ssh-config.ts'
 import { nativeHostVerifier } from './native-ssh-trust.ts'
-import { SshConnectionError } from './ssh-broker.ts'
+import { SessionLimitError, SshConnectionError } from './ssh-session.ts'
 import type { CapturedProcess, SshConnectionProfile } from './types.ts'
 
 const { Client, createAgent, utils } = ssh2
@@ -129,6 +129,14 @@ export async function openNativeConnection(config: NativeSshConfig, profile: Ssh
   })
 }
 
+/**
+ * The server answered the channel request with a failure (RFC 4254, 5.1), which `ssh2` marks
+ * with a numeric reason. The command is sent only after a channel opens, so nothing ran.
+ */
+export function channelRefused(error: Error): boolean {
+  return 'reason' in error && typeof error.reason === 'number'
+}
+
 /** One independent exec channel; deadlines never imply the remote command stopped. */
 export async function captureNativeCommand(client: SshClient, argv: readonly string[], stdin: Uint8Array | undefined, timeoutMs: number, maxOutputBytes: number, signal?: AbortSignal): Promise<CapturedProcess> {
   signal?.throwIfAborted()
@@ -155,7 +163,7 @@ export async function captureNativeCommand(client: SshClient, argv: readonly str
     client.once('close', disconnected)
     client.exec(argv.join(' '), (error, stream) => {
       if (settled) { stream?.close(); return }
-      if (error) { finish(new SshConnectionError('CONNECTION_UNAVAILABLE', 'SSH could not open the command channel.')); return }
+      if (error) { finish(channelRefused(error) ? new SessionLimitError() : new SshConnectionError('CONNECTION_UNAVAILABLE', 'SSH could not open the command channel.')); return }
       channel = stream
       const append = (raw: Buffer, isError: boolean): void => {
         if (settled) return

@@ -5,7 +5,8 @@ import type { AuthFlowSeam, ConnectionLeaseRecord, ConnectionProfileSource, Conn
 import type { NativeAuthPrompt } from './native-auth-flow.ts'
 import type { NativeConfigResolver } from './native-ssh-config.ts'
 import { knownHostName, sshFingerprint } from './native-ssh-trust.ts'
-import { captureNativeCommand, openNativeConnection } from './native-ssh-client.ts'
+import { captureNativeCommand, channelRefused, openNativeConnection } from './native-ssh-client.ts'
+import { SessionLimitError, SessionRetry } from './ssh-session.ts'
 
 const { Client } = ssh2
 
@@ -30,6 +31,7 @@ export class NativeSshBroker implements SshBroker {
   private readonly leases = new Map<ConnectionLeaseId, Connection>()
   private readonly lifetime = new AbortController()
   private readonly reaper: ReturnType<typeof setInterval>
+  releaseIdleSessions?: (machineId: MachineId) => void
 
   constructor(private readonly profiles: ConnectionProfileSource, private readonly resolveConfig: NativeConfigResolver, private readonly authFlows: AuthFlowSeam, private readonly cwd: string) {
     this.reaper = setInterval(() => { void this.reapIdle() }, 60_000)
@@ -122,14 +124,33 @@ export class NativeSshBroker implements SshBroker {
 
   async run(...args: Parameters<OpenSshBroker['run']>): ReturnType<OpenSshBroker['run']> {
     const [leaseId, argv, stdin, timeoutMs, maximum, signal] = args
-    const client = await this.clientForLease(leaseId)
-    const connection = this.leases.get(leaseId)!
-    const combined = AbortSignal.any([connection.lifetime.signal, ...signal === undefined ? [] : [signal]])
-    try { return await captureNativeCommand(client, argv, stdin, timeoutMs, maximum, combined) }
-    finally { connection.lastUsed = Date.now() }
+    const deadline = Date.now() + timeoutMs
+    return await this.withSession(leaseId, new SessionRetry(deadline, signal), async () => {
+      const client = await this.clientForLease(leaseId)
+      const connection = this.leases.get(leaseId)!
+      const combined = AbortSignal.any([connection.lifetime.signal, ...signal === undefined ? [] : [signal]])
+      try { return await captureNativeCommand(client, argv, stdin, Math.min(timeoutMs, Math.max(1, deadline - Date.now())), maximum, combined) }
+      finally { connection.lastUsed = Date.now() }
+    })
   }
 
-  async openSftp(id: ConnectionLeaseId, principalId: PrincipalId, signal?: AbortSignal): Promise<SFTPWrapper> {
+  /** Repeat `open` while the server refuses it a session. */
+  private async withSession<T>(id: ConnectionLeaseId, retry: SessionRetry, open: () => Promise<T>): Promise<T> {
+    while (true) {
+      try { return await open() } catch (error) {
+        if (!(error instanceof SessionLimitError)) throw error
+        const machineId = this.leases.get(id)?.profile.machineId
+        if (machineId !== undefined) this.releaseIdleSessions?.(machineId)
+        await retry.wait()
+      }
+    }
+  }
+
+  async openSftp(id: ConnectionLeaseId, principalId: PrincipalId, signal?: AbortSignal, deadline = Infinity): Promise<SFTPWrapper> {
+    return await this.withSession(id, new SessionRetry(deadline, signal), async () => await this.openSftpOnce(id, principalId, signal))
+  }
+
+  private async openSftpOnce(id: ConnectionLeaseId, principalId: PrincipalId, signal?: AbortSignal): Promise<SFTPWrapper> {
     const client = await this.clientForLease(id, principalId)
     signal?.throwIfAborted()
     return await new Promise((resolve, reject) => {
@@ -140,7 +161,7 @@ export class NativeSshBroker implements SshBroker {
       client.sftp((error, sftp) => {
         signal?.removeEventListener('abort', abort)
         if (signal?.aborted) { sftp?.end(); abort() }
-        else if (error) reject(new SshConnectionError('CONNECTION_UNAVAILABLE', 'The server could not open SFTP.'))
+        else if (error) reject(channelRefused(error) ? new SessionLimitError() : new SshConnectionError('CONNECTION_UNAVAILABLE', 'The server could not open SFTP.'))
         else resolve(sftp)
       })
     })

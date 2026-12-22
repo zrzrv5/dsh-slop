@@ -96,7 +96,8 @@ export function nativeSftpTransfer(broker: Pick<NativeSshBroker, 'connect' | 're
     const controller = new AbortController()
     const signal = AbortSignal.any([controller.signal, ...request.signal === undefined ? [] : [request.signal]])
     let timedOut = false
-    const timer = setTimeout(() => { timedOut = true; controller.abort(new Error('Transfer timed out')) }, request.timeoutMs ?? 30 * 60_000)
+    const timeoutMs = request.timeoutMs ?? 30 * 60_000, deadline = Date.now() + timeoutMs
+    const timer = setTimeout(() => { timedOut = true; controller.abort(new Error('Transfer timed out')) }, timeoutMs)
     const leases: ConnectionLeaseId[] = []
     const channels = new Map<MachineId, SFTPWrapper>()
     let entryKind: 'file' | 'directory' = 'file', terminalOutput = '', bytes = 0, entries = 0, started = false, lastProgress = Date.now()
@@ -114,7 +115,7 @@ export function nativeSftpTransfer(broker: Pick<NativeSshBroker, 'connect' | 're
         const lease = await broker.connect(endpoint.machineId, LOCAL_OWNER_PRINCIPAL_ID)
         leases.push(lease.id)
         signal.throwIfAborted()
-        channels.set(endpoint.machineId, await broker.openSftp(lease.id, LOCAL_OWNER_PRINCIPAL_ID, signal))
+        channels.set(endpoint.machineId, await broker.openSftp(lease.id, LOCAL_OWNER_PRINCIPAL_ID, signal, deadline))
       }
       const source = filesFor(request.source), destination = filesFor(request.destination)
       const info = await source.stat(request.source.path)
