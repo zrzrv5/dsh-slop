@@ -26,9 +26,10 @@
     "@dsh-slop/queue-plugin": "workspace:*",
     "@dsh-slop/queue-webhook": "workspace:*",
     "@dsh-slop/runtime": "workspace:*",
-    "@dsh-slop/web-runtime": "workspace:*"
+    "@dsh-slop/web-runtime": "workspace:*",
+    "@dsh-slop/workbench": "workspace:*"
   },
-  "description": "Machine, Knowledge, Queue and optional public callbacks.",
+  "description": "Machine, Knowledge, Queue, Workbench and optional public callbacks.",
   "engines": {
     "dsh": "0.3.0-rc.4"
   }

@@ -23,16 +23,17 @@ My worry is that the more work checking takes, the less of it people do. So DSH-
 
 (Or stick with `tmux` and `claude rc` if that already works for you and your cluster allows it.)
 
-The plugin adds four components to your existing DSH Chats. It creates no second Agent, shell or conversation; DSH's own tools and your domain Skills still do the actual work.
+The plugin adds five components to your existing DSH Chats. It creates no second Agent, shell or conversation; DSH's own tools and your domain Skills still do the actual work.
 
 | Component | What it does | Boundary |
 | --- | --- | --- |
 | [**Machine**](docs/machine.md) | Reuses SSH logins for remote commands and file transfers; keeps approved machine facts. | Protected password/2FA prompts. OpenSSH on macOS/Linux; native SSH on Windows. |
 | [**Knowledge**](docs/knowledge.md) | Markdown notes searched on demand, shared on this computer or scoped to the current Workspace. | Digest-guarded writes; no delete tool. Disable it if you use another memory plugin. |
 | [**Queue**](docs/queue.md) | Tracks submitted Slurm, PBS and local jobs; notifies their Chats when status changes. | Never submits, cancels or retries work. |
+| **Workbench** | Browses and edits files on a Machine and opens a terminal there, in DSH's sidebar. | Uses a Machine's existing connection; never signs in. A changed file is compared, not overwritten. |
 | **Queue webhook** *(optional)* | Receives job-script callbacks so Queue learns about starts and exits sooner. | Off by default. Requires a public HTTPS endpoint through your tunnel or proxy. |
 
-Each component can be enabled or disabled in Plugin Manager. Queue still tracks local jobs when Machine is off. How the pieces fit together is in [architecture](docs/architecture.md).
+Each component can be enabled or disabled in Plugin Manager. Queue still tracks local jobs when Machine is off; Workbench needs Machine. How the pieces fit together is in [architecture](docs/architecture.md).
 
 ## Quick start
 

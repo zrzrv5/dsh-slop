@@ -73,7 +73,7 @@ export function apply(ctx) {
       const catalog = html.match(/globalThis\["__DSH_BOOT__"\] = (.*?)<\/script>/s)
       assert(catalog, `${composition}: client boot catalog is missing`)
       const clientBoot = JSON.parse(catalog[1].replace(/;\s*$/, ''))
-      for (const name of ['runtime', 'machine', 'knowledge', 'queue-plugin']) {
+      for (const name of ['runtime', 'machine', 'knowledge', 'queue-plugin', 'workbench']) {
         const id = `@dsh-slop/${name}`
         const client = clientBoot.entries.find(entry => entry.id === id)
         assert(client, `${composition}: ${id} is missing from the browser catalog`)
@@ -85,7 +85,7 @@ export function apply(ctx) {
       assert.equal(typeof boot.csrfNonce, 'string')
       for (const path of [boot.knowledgeSettingsBridgePath, boot.queueSettingsBridgePath]) await get(path, boot.csrfNonce)
       const inventory = await get('/fixture-inventory')
-      for (const name of ['runtime', 'machine', 'knowledge', 'queue-plugin']) {
+      for (const name of ['runtime', 'machine', 'knowledge', 'queue-plugin', 'workbench']) {
         const entry = inventory.entries.find(entry => entry.moduleName === `@dsh-slop/${name}`)
         assert(entry?.enabled && entry.fiberPhase === 'active', `${composition}: ${name} must activate: ${JSON.stringify(entry)}`)
       }

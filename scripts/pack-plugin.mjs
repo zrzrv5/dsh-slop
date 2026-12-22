@@ -113,7 +113,7 @@ try {
   await anchorBundledEntries(join(stage, 'cordis.patch.yml'), bundledEntries)
   for (const file of ['README.md', 'README.zh-CN.md', 'INSTALL.md', 'LICENSE']) await cp(join(root, file), join(stage, file))
   const manifest = {
-    name: 'dsh-slop', version: bundle.manifest.version, description: 'Machine, Knowledge and Queue for DeepSeek Harness.',
+    name: 'dsh-slop', version: bundle.manifest.version, description: 'Machine, Knowledge, Queue and Workbench for DeepSeek Harness.',
     license: 'MIT', type: 'module', engines: { ...(await readJson(join(root, 'package.json'))).engines, ...bundle.manifest.engines },
     repository: { type: 'git', url: 'git+https://github.com/zrzrv5/dsh-slop.git' },
     exports: bundle.manifest.exports, files: ['cordis.patch.yml', 'locale', 'INSTALL.md', 'README.zh-CN.md'], dsh: bundle.manifest.dsh,

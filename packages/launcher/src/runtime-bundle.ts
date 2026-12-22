@@ -19,7 +19,7 @@ export async function resolveRuntimeBundle(directory: string): Promise<RuntimeBu
   if (!isRecord(value) || typeof value.name !== 'string'
     || !/^(?:@[a-z0-9-]+\/)?[a-z0-9][a-z0-9._-]*$/u.test(value.name)
     || value.name.startsWith('@deepseek-ai/')
-    || ['@dsh-slop/bundle', '@dsh-slop/plugin', '@dsh-slop/knowledge', '@dsh-slop/ui', '@dsh-slop/runtime', '@dsh-slop/runtime-base', '@dsh-slop/machine', '@dsh-slop/queue-plugin', '@dsh-slop/queue-webhook', '@dsh-slop/web-runtime'].includes(value.name)
+    || ['@dsh-slop/bundle', '@dsh-slop/plugin', '@dsh-slop/knowledge', '@dsh-slop/ui', '@dsh-slop/runtime', '@dsh-slop/runtime-base', '@dsh-slop/machine', '@dsh-slop/queue-plugin', '@dsh-slop/queue-webhook', '@dsh-slop/web-runtime', '@dsh-slop/workbench'].includes(value.name)
     || typeof value.version !== 'string' || !/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/u.test(value.version)
     || !isRecord(value.dsh) || !isRecord(value.dsh.bundle) || typeof value.dsh.bundle.patch !== 'string') {
     throw new Error('--runtime must name a versioned DSH bundle, distinct from core packages')

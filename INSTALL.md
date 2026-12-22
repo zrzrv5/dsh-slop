@@ -72,7 +72,7 @@ This guide covers the desktop App and browser-based Web profiles. Headless, SDK 
 
 ## Check the installation
 
-- The Plugins page includes DSH-SLOP and its Machine, Knowledge and Queue components. Queue callbacks are off by default.
+- The Plugins page includes DSH-SLOP and its Machine, Knowledge, Queue and Workbench components. Queue callbacks are off by default.
 - Settings has one **DSH-SLOP** section with tabs for Behavior, Machines, Knowledge and Queue; a Callbacks tab appears when Queue callbacks are enabled.
 - A new Standard Chat opens without a connection card. `/onboard-slop` reads SSH configuration and asks you which machines to add. It uses your selected model; the scan itself makes no SSH connections. Confirm candidates, review the connection card, then select **Connect**.
 - `/setupmachine` opens manual setup through the Agent. `/deep-discover <Machine>` starts the shared discovery Skill; the card’s Deep Discovery checkbox requests it after connection succeeds. Remote files are described as code, not local file links.
@@ -84,7 +84,7 @@ For the CLI profile, you can also run:
 dsh --profile web --dump-config
 ```
 
-The composed config should include `slop-runtime`, `slop-machine`, `slop-knowledge`, `slop-queue` and disabled `slop-queue-callbacks`. Do not replace your profile manifest with a documentation example.
+The composed config should include `slop-runtime`, `slop-machine`, `slop-knowledge`, `slop-queue`, `slop-workbench` and disabled `slop-queue-callbacks`. Do not replace your profile manifest with a documentation example.
 
 ## Data location
 
@@ -152,7 +152,7 @@ For a versioned archive replacement, use the tested remove/install route below. 
 1. Back up the data directory, then close the failed installation dialog if it is open.
 2. Open **Plugins → DSH-SLOP → Uninstall**. Remove only DSH-SLOP; your provider stays installed. This removes the package, not saved Machines, Queue records, Knowledge files, or Chats.
 3. Return to **Plugins → Add plugin** and install the new versioned `.tgz`, then select **Enable now**.
-4. Quit and reopen Harness. Check that Plugins shows the new SLOP version and four running components.
+4. Quit and reopen Harness. Check that Plugins shows the new SLOP version and five running components.
 
 Keep the same data directory and Harness version. Current plugin package: `dsh-slop-0.0.16.tgz`; Harness baseline: `0.2.1-rc.5`.
 

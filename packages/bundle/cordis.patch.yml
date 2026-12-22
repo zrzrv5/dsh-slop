@@ -27,6 +27,16 @@
   config:
     exclude: [slop_queue_prepare]
 
+# DSH's own terminal starts this launcher, which joins it to a connected Machine.
+# The workbench writes the file while it runs; DSH leaves out a missing program.
+# The list replaces DSH's, so its defaults come first.
+- id: terminal-controller
+  config:
+    shellCandidates: !!js >-
+      ['zsh', 'bash', 'fish', 'pwsh', 'powershell', 'cmd',
+      (process.env.DSH_SLOP_HOME ? process.env.DSH_SLOP_HOME + '/slop' : dshHomePath('slop-plugin', 'slop'))
+      + '/workbench/Machine terminal' + (process.platform === 'win32' ? '.cmd' : '')]
+
 - insert:
     - id: slop-runtime
       name: '@dsh-slop/runtime'
@@ -39,6 +49,8 @@
       name: '@dsh-slop/knowledge'
     - id: slop-queue
       name: '@dsh-slop/queue-plugin'
+    - id: slop-workbench
+      name: '@dsh-slop/workbench'
     - id: slop-queue-callbacks
       name: '@dsh-slop/queue-webhook'
       disabled: true

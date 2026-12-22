@@ -4,6 +4,8 @@
 
 Targets DeepSeek Harness **0.3.0-rc.4** exactly and follows its Node.js floor (24.22.3 or a later 24.x, or 26.13.1 or later). All DSH package pins move together, with Cordis 4.2.1 and React 19. See [upstream](UPSTREAM.md).
 
+**Workbench** is a new component. A **Machine files** tab in DSH's sidebar browses a connected Machine: new files and folders, rename, delete, compare and edit. If a file changed on the Machine since it was opened, saving shows both versions instead of overwriting. **Open terminal here** opens a shell on the Machine in DSH's own terminal. Everything uses the connection you already signed in to. The terminal has been tried on macOS only.
+
 **SSH sign-in no longer waits forever when macOS blocks the terminal.** A Host started by launchd from an external or removable volume can be held by macOS before OpenSSH starts, so the sign-in panel stayed on "Waiting for OpenSSH to print the host prompt…" until it expired. On macOS the Host now checks a silent sign-in terminal after five seconds; if OpenSSH never started, the sign-in fails at once and the panel says why and what to change. Verification-code prompts also offer one-time-code autofill.
 
 **Queue checks cannot reach computer use.** DSH 0.3 enables computer use by default and attaches `cua_run_code` to every Agent, past the Queue worker's tool restriction. Queue query workers now run on their own native tool root that declares only their observation tool and the structured result.

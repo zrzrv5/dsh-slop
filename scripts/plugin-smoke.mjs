@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const temporary = await mkdtemp(join(tmpdir(), 'dsh-slop-plugin-smoke-'))
 const cli = join(root, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')
-const env = { ...process.env, DSH_HOME: join(temporary, 'home') }
+const env = { ...process.env, DSH_HOME: join(temporary, 'home dir') }
 delete env.DSH_SLOP_HOME
 delete env.DSH_SLOP_SKILL_DIR
 delete env.DSH_BUNDLED_SKILL_DIR
@@ -43,14 +43,14 @@ try {
   run(process.execPath, [cli, 'plugin', '--profile', 'web', 'add', 'is-number@7.0.0'])
   const fixture = join(temporary, 'live-install.mjs')
   await writeFile(fixture, `
-export const inject = ['pluginManager', 'webServer', 'agentPresets']
+export const inject = ['pluginManager', 'webServer', 'agentPresets', 'terminalController']
 export function apply(ctx) {
   ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/fixture-install', handler: async (req, res) => {
     if (req.method !== 'POST') { res.writeHead(405); res.end(); return }
     try {
       const result = await ctx.pluginManager.installBundle(${JSON.stringify(archive)})
       res.setHeader('Content-Type', 'application/json')
-      res.end(JSON.stringify({ ...result, presets: await ctx.agentPresets.list() }))
+      res.end(JSON.stringify({ ...result, presets: await ctx.agentPresets.list(), shells: ctx.terminalController.config.shellCandidates }))
     } catch (error) { res.writeHead(500); res.end(String(error)) }
   } }))
 }
@@ -80,6 +80,19 @@ export function apply(ctx) {
     const preset = applied.presets.find(row => row.id === `slop-queue-query-${target}`)
     assert(preset && !preset.broken, `Installed query preset must mount: ${JSON.stringify(preset)}`)
   }
+  // The installed launcher runs as DSH runs it, from a path with a space.
+  const launcher = applied.shells.at(-1)
+  assert.match(launcher, /home dir.*Machine terminal/u, 'DSH must offer the Machine terminal')
+  const windows = process.platform === 'win32'
+  const terminal = spawn(windows ? `"${launcher}"` : launcher, { cwd: temporary, env, shell: windows, timeout: 10_000 })
+  const left = once(terminal, 'exit')
+  let greeting = ''
+  terminal.stdout.on('data', data => {
+    greeting += data
+    if (greeting.includes('Ctrl-C to leave')) terminal.stdin.write('\u0003')
+  })
+  assert.equal((await left)[0], 0, greeting)
+  assert.match(greeting, /No Machine is connected/u, 'The packed launcher must reach the Host')
   const profile = join(env.DSH_HOME, 'profiles/web')
   const manifest = JSON.parse(await readFile(join(profile, 'package.json'), 'utf8'))
   assert(manifest.dsh.profile.bundles.includes('dsh-slop'))
@@ -103,7 +116,7 @@ export function apply(ctx) {
   // Windows, so every component is named by a path anchored beside the patch.
   const patchText = await readFile(join(installed, 'cordis.patch.yml'), 'utf8')
   const componentNames = [...patchText.matchAll(/^\s*name:\s*(\S+)\s*$/gmu)].map(match => match[1])
-  assert.equal(componentNames.length, 5, 'The bundle patch names five components')
+  assert.equal(componentNames.length, 6, 'The bundle patch names six components')
   for (const name of componentNames) {
     assert.match(name, /^\.\/node_modules\/@dsh-slop\/[a-z-]+\/[\w/.-]+\.js$/u, `Component ${name} must use an anchored relative path`)
     await readFile(join(installed, name))
@@ -124,6 +137,11 @@ export function apply(ctx) {
     assert.equal(response.status, 200, path)
     await response.json()
   }
+  const features = await fetch(`${origin}/dsh-slop/workbench/features`, {
+    method: 'POST', headers: { cookie, origin, 'content-type': 'application/json', 'x-dsh-slop-csrf': boot.csrfNonce }, body: '{}', signal: AbortSignal.timeout(5000),
+  })
+  assert.deepEqual(await features.json(), { files: true, terminal: true })
+  assert(archivePaths.includes('package/node_modules/@dsh-slop/workbench/lib/client.editor.js'), 'The editor script must be packed')
   // DSH 0.3 authenticates upgrades before the product nonce check, so a
   // socket without the browser's session cookie must be refused.
   const eventsUrl = `${origin.replace('http:', 'ws:')}/dsh-slop/events`

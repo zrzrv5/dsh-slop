@@ -1,1 +1,97 @@
-export {}
+import type { Context } from '@deepseek-ai/cordis'
+import z from '@deepseek-ai/schemastery'
+import type {} from '@deepseek-ai/dsh-host-webserver'
+import type {} from '@dsh-slop/plugin'
+import type { MachineFiles, MachineTerminals } from '@dsh-slop/workbench-contract'
+import { Config as SharedConfig, validateConfig, type Config as SharedConfigShape } from '@dsh-slop/runtime-base'
+import { z as schema } from 'zod'
+import { FILE_ROUTES, type Route } from './host/file-routes.ts'
+import { answer, MachineOffError, parseBody } from './host/http.ts'
+import { connectedMachines, type MachineDirectory } from './host/connected-machines.ts'
+import { TerminalLauncherHost } from './host/terminal-host.ts'
+import { WORKBENCH_PATH, type FileOperation, type WorkbenchFeatures, type WorkbenchOperations } from './protocol.ts'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+
+export const name = 'slop-workbench'
+export const inject = ['slopRuntime', 'webServer']
+
+export interface Config extends SharedConfigShape {
+  readonly files: boolean
+  readonly terminal: boolean
+}
+export const Config = z.object({
+  ...(SharedConfig as unknown as { readonly dict: Record<string, never> }).dict,
+  files: z.boolean().default(true).description('Machine files and editor in the right sidebar.'),
+  terminal: z.boolean().default(true).description('Offer connected Machines in DSH’s terminal.'),
+}) as unknown as z<Config>
+
+/** What the Machine component provides while it is on. */
+interface MachineAccess {
+  readonly files: MachineFiles
+  readonly terminals: MachineTerminals
+  readonly directory: MachineDirectory
+}
+
+const terminalSchema = schema.strictObject({
+  sessionId: schema.string().min(1).max(256),
+  machineId: schema.string().min(1).max(128),
+  machineName: schema.string().min(1).max(256),
+  cwd: schema.string().max(4096).refine(value => value.startsWith('/') && !value.includes('\0')).exactOptional(),
+})
+
+export async function apply(ctx: Context, config: Config): Promise<void> {
+  validateConfig(config)
+  const warn = (error: unknown): void => { ctx.logger.warn(error instanceof Error ? error : new Error(String(error))) }
+  let machine: MachineAccess | undefined
+
+  let launcher: TerminalLauncherHost | undefined
+  if (config.terminal) {
+    launcher = new TerminalLauncherHost(config.dataRoot, {
+      terminals: () => machine?.terminals,
+      connected: async () => machine === undefined ? [] : await connectedMachines(machine.directory),
+    }, warn)
+    const owned = launcher
+    ctx.effect(() => async () => { await owned.close() }, 'slop-workbench: terminal launcher')
+    await owned.start()
+  }
+
+  // Follows the Machine component: it may be off, or restart, while the workbench stays on.
+  ctx.inject(['slopMachineIo', 'slopApplication'], scoped => {
+    const { files, terminals } = scoped.slopMachineIo as { readonly files: MachineFiles; readonly terminals: MachineTerminals }
+    machine = { files, terminals, directory: scoped.slopApplication as MachineDirectory }
+    scoped.effect(() => async () => { machine = undefined; await launcher?.machineOff() }, 'slop-workbench: Machine access')
+  })
+
+  const admission = { nonce: ctx.slopRuntime.nonce, trustedHosts: ctx.slopRuntime.trustedHosts }
+  const route = (path: string, handler: (request: IncomingMessage, response: ServerResponse) => Promise<unknown>): void => {
+    ctx.effect(() => ctx.webServer.register({
+      kind: 'exact', path: `${WORKBENCH_PATH}/${path}`,
+      handler: (request, response) => { void answer(request, response, admission, warn, async () => await handler(request, response)) },
+    }), `slop-workbench: ${path}`)
+  }
+
+  const features: WorkbenchFeatures = { files: config.files, terminal: config.terminal }
+  route('features', async request => await parseBody(request, schema.strictObject({}), 1024).then(() => features))
+
+  const fileRoute = <K extends FileOperation>(operation: K, definition: Route<K>): void => {
+    route(operation, async (request, response): Promise<WorkbenchOperations[K]['response']> => {
+      const body = await parseBody(request, definition.schema, definition.limit)
+      if (machine === undefined) throw new MachineOffError()
+      if (definition.changes) return await definition.run(machine.files, body, undefined)
+      const gone = new AbortController()
+      response.once('close', () => { gone.abort() })
+      return await definition.run(machine.files, body, gone.signal)
+    })
+  }
+  if (config.files) for (const operation of Object.keys(FILE_ROUTES) as FileOperation[]) fileRoute(operation, FILE_ROUTES[operation] as Route<typeof operation>)
+
+  if (launcher !== undefined) {
+    const terminal = launcher
+    route('terminal', async request => {
+      const { sessionId, ...target } = await parseBody(request, terminalSchema, 64 * 1024)
+      if (machine === undefined) throw new MachineOffError()
+      terminal.prepare(sessionId, target)
+      return { shellPath: terminal.shellPath }
+    })
+  }
+}
