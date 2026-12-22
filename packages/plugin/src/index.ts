@@ -15,6 +15,8 @@ import {
   type SlopRemoteMethod,
 } from '@dsh-slop/core'
 import { createMachineHost } from '@dsh-slop/execution'
+import { MachineIoAccess } from './machine-io-access.ts'
+export type { MachineIoAccess } from './machine-io-access.ts'
 import { SlopApplicationService } from './application-service.ts'
 import { MachineDiscoveryGuard } from './machine-discovery-guard.ts'
 import { registerMachineTools } from './machine-tools.ts'
@@ -224,6 +226,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     }), 'slop-host: dsh-slop-machine tools')
 
     new MachineExecution(ctx, machineHost.machineService)
+    new MachineIoAccess(ctx, machineHost.machineIo)
   } catch (error) {
     await close()
     throw error
