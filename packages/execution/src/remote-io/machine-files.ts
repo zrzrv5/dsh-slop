@@ -166,11 +166,17 @@ export class SftpMachineFiles implements MachineFiles {
   }
 
   async remove(target: MachinePath, expected: FileVersion, signal?: AbortSignal): Promise<void> {
-    await this.run(target, 'browse', signal, { code: 'unsupported', message: `The Machine could not remove ${displayPath(target.path)}. A directory must be empty.` }, async (client, path) => {
+    await this.run(target, 'browse', signal, { code: 'unsupported', message: `The Machine could not remove ${displayPath(target.path)}.` }, async (client, path) => {
       const { state, version } = await observe(client, path, signal)
       if (version !== expected) throw new MachineIoError('stale-version', `${displayPath(target.path)} changed since it was inspected; nothing was removed.`)
       throwIfAborted(signal)
-      if (state.kind === 'directory') await client.rmdir(path)
+      if (state.kind === 'directory') {
+        try { await client.rmdir(path) } catch (error) {
+          // SFTP v3 has no status for this, so ask what is inside.
+          if (hasStatus(error, SftpStatus.failure) && (await readDirectory(client, path, target.path)).length > 0) throw new MachineIoError('not-empty', `${displayPath(target.path)} is not empty.`, { cause: error })
+          throw error
+        }
+      }
       else if (state.kind === 'other') throw new MachineIoError('unsupported', `${displayPath(target.path)} is not a file, link or directory.`)
       else await client.remove(path)
     })

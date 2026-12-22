@@ -164,7 +164,7 @@ describe.skipIf(SFTP_SERVER === undefined)('Machine files over the system sftp-s
       await io.files.list({ machineId: MACHINE, path: root })
       await io.close(); start()
       channels.state.maxSessions = 0
-      await expect(io.files.list({ machineId: MACHINE, path: root })).rejects.toMatchObject({ code: 'transport', message: expect.stringContaining('refused another session') })
+      await expect(io.files.list({ machineId: MACHINE, path: root })).rejects.toMatchObject({ code: 'busy' })
     })
 
     it('drops a channel whose Machine settings changed, and closes unused ones', async () => {
@@ -350,7 +350,7 @@ describe.skipIf(SFTP_SERVER === undefined)('Machine files over the system sftp-s
       await io.files.rename(at('a'), join(root, 'new\nname'))
       expect(await readFile(join(root, 'new\nname'), 'utf8')).toBe('a')
       const version = async (name: string) => (await io.files.stat(at(name))).version
-      await expect(io.files.remove(at('dir'), await version('dir'))).rejects.toMatchObject({ code: 'unsupported', message: expect.stringContaining('empty') })
+      await expect(io.files.remove(at('dir'), await version('dir'))).rejects.toMatchObject({ code: 'not-empty' })
       await io.files.remove(at('dir/b'), await version('dir/b'))
       await io.files.remove(at('dir'), await version('dir'))
       expect(await readdir(root)).toEqual(['new\nname'])

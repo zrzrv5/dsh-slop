@@ -168,12 +168,27 @@ describe.skipIf(SSHD === undefined || SFTP_SERVER === undefined).each(['openssh'
     const [page, bytes] = await Promise.all([io.files.list({ machineId: MACHINE, path: server.root }), collect(source.stream())])
     expect(page.entries.map(entry => entry.name)).toContain('data')
     expect(bytes).toHaveLength(300_000)
-    await expect(io.terminals.open({ machineId: MACHINE, cols: 80, rows: 24 })).rejects.toMatchObject({ code: 'transport', message: expect.stringContaining('refused another session') })
+    await expect(io.terminals.open({ machineId: MACHINE, cols: 80, rows: 24 })).rejects.toMatchObject({ code: 'busy' })
     await source.close()
     const terminal = await io.terminals.open({ machineId: MACHINE, cols: 80, rows: 24 })
     await terminal.close()
     expect(server.connections()).toBe(1)
   })
+
+  it('is busy, not disconnected, once the shared leases are used up', async () => {
+    const { server, io, connect, exec } = await setup(transport)
+    await connect()
+    const terminals: MachineTerminal[] = []
+    for (let index = 0; index < 8; index++) terminals.push(await io.terminals.open({ machineId: MACHINE, cwd: server.root, cols: 80, rows: 24 }))
+    await expect(io.terminals.open({ machineId: MACHINE, cols: 80, rows: 24 })).rejects.toMatchObject({ code: 'busy' })
+    await expect(io.files.home(MACHINE)).rejects.toMatchObject({ code: 'busy' })
+    // The Agent's commands draw on the same leases.
+    await expect(exec('echo alive')).rejects.toThrow('channel limit')
+    await terminals.pop()!.close()
+    expect(await exec('echo alive')).toContain('alive')
+    expect(await io.files.home(MACHINE)).toMatch(/^\//u)
+    expect(server.connections()).toBe(1)
+  }, 15_000)
 
   it('reports a lost connection without logging in again', async () => {
     const { server, io, connect } = await setup(transport)

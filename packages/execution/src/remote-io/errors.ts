@@ -6,7 +6,7 @@ import { displayPath } from './remote-path.ts'
 /** Name the contract code for a failure at `path`. SFTP's generic failure takes `generic`, chosen by the caller. */
 export function toMachineIoError(error: unknown, path: string | Buffer, generic: { readonly code: MachineIoErrorCode; readonly message: string }): MachineIoError {
   if (error instanceof MachineIoError) return error
-  if (error instanceof ChannelRefusedError) return new MachineIoError('transport', 'The Machine refused another session on this connection. Close a terminal or wait for a running command, then retry.', { cause: error })
+  if (error instanceof ChannelRefusedError) return new MachineIoError('busy', 'The Machine refused another session on this connection. Close a terminal or wait for a running command, then retry.', { cause: error })
   if (error instanceof SftpStatusError) {
     const name = displayPath(path)
     switch (error.status) {
