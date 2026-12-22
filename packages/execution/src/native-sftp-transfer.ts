@@ -1,3 +1,4 @@
+import { setMaxListeners } from 'node:events'
 import { createReadStream, createWriteStream } from 'node:fs'
 import { lstat, mkdir, readdir } from 'node:fs/promises'
 import { basename, dirname, join, posix } from 'node:path'
@@ -6,6 +7,7 @@ import { pipeline } from 'node:stream/promises'
 import type { SFTPWrapper } from 'ssh2'
 import { LOCAL_OWNER_PRINCIPAL_ID, type ConnectionLeaseId, type MachineId } from '@dsh-slop/core'
 import type { NativeSshBroker } from './native-ssh-broker.ts'
+import { READ_WINDOW, readPipelined } from './remote-io/pipelined-read.ts'
 import { SshConnectionError } from './ssh-broker.ts'
 import type { MachineTransferEndpoint, MachineTransferRequest, MachineTransferResult } from './machine-transfer-service.ts'
 
@@ -28,6 +30,8 @@ const localFiles: FileSystem = {
 }
 
 function remoteFiles(sftp: SFTPWrapper, signal: AbortSignal): FileSystem {
+  // Every overlapping read waits for its reply, a cancellation or the channel's end.
+  setMaxListeners(READ_WINDOW + 10, signal, sftp)
   const call = async <T>(invoke: (done: (error: Error | undefined | null, value: T) => void) => void): Promise<T> => {
     signal.throwIfAborted()
     return await new Promise<T>((resolve, reject) => {
@@ -43,17 +47,14 @@ function remoteFiles(sftp: SFTPWrapper, signal: AbortSignal): FileSystem {
     if (signal.aborted) return // The owner closes the SFTP channel on cancellation.
     await call<void>(done => sftp.close(handle, error => done(error, undefined)))
   }
-  const read = async function* (path: string): AsyncGenerator<Buffer> {
+  const read = async function* (path: string): AsyncGenerator<Uint8Array> {
     const handle = await call<Buffer>(done => sftp.open(path, 'r', done))
-    let offset = 0
     try {
-      while (true) {
-        const buffer = Buffer.alloc(64 * 1024)
-        const length = await call<number>(done => sftp.read(handle, buffer, 0, buffer.length, offset, (error, bytesRead) => done(error, bytesRead)))
-        if (!length) return
-        offset += length
-        yield buffer.subarray(0, length)
-      }
+      // The size is not known here, so start small: most files end within two requests.
+      yield* readPipelined(async (offset, length) => {
+        const buffer = Buffer.allocUnsafeSlow(length)
+        return buffer.subarray(0, await call<number>(done => sftp.read(handle, buffer, 0, length, offset, (error, bytesRead) => done(error, bytesRead))))
+      }, { initialWindow: 2, signal })
     } finally { await close(handle) }
   }
   return {
