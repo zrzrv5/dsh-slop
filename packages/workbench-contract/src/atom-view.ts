@@ -38,6 +38,7 @@ export interface AtomViewStyle {
   readonly wrap: boolean
   /** Null draws everything. */
   readonly clip: ClipPlane | null
+  /** `fast` draws one pixel per CSS pixel with simple shading. `auto` comes to the same shading by itself where the GPU cannot keep up. */
   readonly quality: Quality
   /** `#rrggbb`, or null for a transparent canvas. */
   readonly background: string | null
@@ -61,7 +62,7 @@ export interface CameraState {
 }
 
 export interface AtomViewEvents {
-  /** Fires for user input, programmatic changes, and each step of an animated `fit` or `look`. */
+  /** Fires for user input, programmatic changes, each step of an animated `fit` or `look`, and after a resize. */
   camera: CameraState
   /** `lost` after a WebGL context loss; `ready` once the view has restored itself. */
   context: 'ready' | 'lost'
@@ -84,6 +85,8 @@ export interface AtomView {
   pick(x: number, y: number): Promise<AtomPick | null>
   /** CSS pixel position of an atom for HTML labels, or null when off screen. */
   project(atom: number): readonly [number, number] | null
+  /** CSS pixel position of a point in Å, also beyond the canvas. Null behind the camera or while the view has no size. */
+  locate(point: readonly [number, number, number]): readonly [number, number] | null
   fit(options?: { readonly animate?: boolean }): void
   look(direction: ViewDirection, options?: { readonly animate?: boolean }): void
   camera: CameraState

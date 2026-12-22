@@ -9,7 +9,7 @@ import { cellVectors, latticeOf, roundingLimit, type Vec3 } from './cell.ts'
 import { covalentRadius, isMetal } from './elements.ts'
 import { BOND_RADIUS, REPRESENTATION_SCALE, type Placement } from './placement.ts'
 import { BOND_FRAGMENT, BOND_VERTEX, POINT_FRAGMENT, POINT_VERTEX, POSITION_TEXTURE_WIDTH, SPHERE_FRAGMENT, SPHERE_VERTEX } from './shaders.ts'
-import { rgb } from './style.ts'
+import { rgb, type Rgb } from './style.ts'
 
 /** Bonds form below 1.2 times the sum of covalent radii, and one that has stretched further since the last search is not drawn. */
 export const BOND_FACTOR = 1.2
@@ -29,7 +29,10 @@ function quad(): InstancedBufferGeometry {
   return geometry
 }
 
-type Pass = 'color' | 'pick'
+type Pass = 'color' | 'simple' | 'pick'
+/** Atoms up to this many pixels wide are drawn as points by the simple pass. Larger ones would vanish early at the canvas edge, because a point goes when its centre does. */
+const LARGEST_POINT = 128
+
 type Drawable = Mesh<BufferGeometry, RawShaderMaterial> | Points<BufferGeometry, RawShaderMaterial>
 
 export class Atoms {
@@ -39,29 +42,37 @@ export class Atoms {
     uClipPlane: { value: new Vector4() }, uClipRange: { value: new Vector2(-1, 1) }, uPalette: { value: null as DataTexture | null },
     uRadiusScale: { value: 1 }, uPixels: { value: 1 }, uPerspective: { value: false },
     uPositions: { value: null as DataTexture | null }, uTypes: { value: null as DataTexture | null },
+    uFog: { value: new Vector3() }, uFogStart: { value: 0 }, uFogEnd: { value: 1 }, uFogAmount: { value: 0 },
     uLattice: { value: new Matrix3() }, uDual: { value: new Matrix3() }, uNearest: { value: 0 }, uBondRadius: { value: BOND_RADIUS }, uLongest: { value: BOND_LIMIT },
   } satisfies Record<string, IUniform>
   private readonly spheres: Mesh<InstancedBufferGeometry, RawShaderMaterial>
   private readonly points: Points<BufferGeometry, RawShaderMaterial>
   private readonly bonds: Mesh<InstancedBufferGeometry, RawShaderMaterial>
   private readonly materials = new Map<Drawable, Record<Pass, RawShaderMaterial>>()
+  /** Whole spheres on points: a quarter of the vertices, and no instances, which some drivers draw one by one. */
+  private readonly balls: RawShaderMaterial
+  private largest = 0
   private representation: Representation = 'spheres'
   private positions: Float32Array | null = null
   private types: Uint16Array = new Uint16Array(0)
   private radii = new Float32Array(0)
 
-  constructor(conservativeDepth: boolean) {
+  constructor(conservativeDepth: boolean, private readonly maxPointSize: number) {
     const defines = conservativeDepth ? { CONSERVATIVE_DEPTH: 1 } : {}
     this.spheres = this.add(new Mesh<InstancedBufferGeometry, RawShaderMaterial>(quad()), SPHERE_VERTEX, SPHERE_FRAGMENT, defines)
     this.points = this.add(new Points<BufferGeometry, RawShaderMaterial>(new BufferGeometry()), POINT_VERTEX, POINT_FRAGMENT, {})
     this.bonds = this.add(new Mesh<InstancedBufferGeometry, RawShaderMaterial>(quad()), BOND_VERTEX, BOND_FRAGMENT, {})
+    this.balls = this.material(POINT_VERTEX, POINT_FRAGMENT, { ...defines, SIMPLE: 1, BALL: 1 })
+  }
+
+  private material(vertexShader: string, fragmentShader: string, defines: Record<string, number>): RawShaderMaterial {
+    // Quads always face the camera, whichever way they are wound.
+    return new RawShaderMaterial({ glslVersion: GLSL3, vertexShader, fragmentShader, uniforms: this.uniforms, defines, side: DoubleSide })
   }
 
   private add<T extends Drawable>(object: T, vertexShader: string, fragmentShader: string, defines: Record<string, number>): T {
-    // Quads always face the camera, whichever way they are wound.
-    const make = (extra: Record<string, number>): RawShaderMaterial =>
-      new RawShaderMaterial({ glslVersion: GLSL3, vertexShader, fragmentShader, uniforms: this.uniforms, defines: { ...defines, ...extra }, side: DoubleSide })
-    const materials = { color: make({}), pick: make({ PICK: 1 }) }
+    const make = (extra: Record<string, number>): RawShaderMaterial => this.material(vertexShader, fragmentShader, { ...defines, ...extra })
+    const materials = { color: make({}), simple: make({ SIMPLE: 1 }), pick: make({ PICK: 1 }) }
     this.materials.set(object, materials)
     object.material = materials.color
     object.frustumCulled = false
@@ -105,6 +116,7 @@ export class Atoms {
   setSpecies(topology: Topology, styles: readonly SpeciesStyle[]): void {
     const width = Math.max(1, topology.species.length), data = new Float32Array(width * 8)
     this.radii = new Float32Array(width)
+    this.largest = styles.reduce((most, { radius, visible }) => visible ? Math.max(most, radius) : most, 0)
     topology.species.forEach((species, index) => {
       const { color, radius, visible } = styles[index]!, covalent = covalentRadius(species)
       data.set([...rgb(color), visible ? radius : 0], index * 4)
@@ -169,14 +181,24 @@ export class Atoms {
     this.uniforms.uPixels.value = pixels
     this.uniforms.uPerspective.value = perspective
     for (const [object, materials] of this.materials) object.material = materials[pass]
-    const ready = this.positions !== null && this.positions.length > 0
-    this.points.visible = ready && this.representation === 'points'
-    this.spheres.visible = ready && this.representation !== 'points'
+    const ready = this.positions !== null && this.positions.length > 0, flat = this.representation === 'points'
+    const balls = pass === 'simple' && !flat && !perspective && 2 * this.largest * this.uniforms.uRadiusScale.value * pixels <= Math.min(LARGEST_POINT, this.maxPointSize)
+    if (balls) this.points.material = this.balls
+    this.points.visible = ready && (flat || balls)
+    this.spheres.visible = ready && !flat && !balls
     this.bonds.visible = ready && this.bonds.geometry.instanceCount > 0
   }
 
+  /** Haze for the simple pass; the full one adds it later, per pixel. */
+  setFog(color: Rgb, start: number, end: number, amount: number): void {
+    const { uFog, uFogStart, uFogEnd, uFogAmount } = this.uniforms
+    uFog.value.set(...color)
+    uFogStart.value = start; uFogEnd.value = end; uFogAmount.value = amount
+  }
+
   dispose(): void {
-    for (const [object, { color, pick }] of this.materials) { object.geometry.dispose(); color.dispose(); pick.dispose() }
+    for (const [object, materials] of this.materials) { object.geometry.dispose(); for (const material of Object.values(materials)) material.dispose() }
+    this.balls.dispose()
     for (const texture of [this.uniforms.uPalette, this.uniforms.uPositions, this.uniforms.uTypes]) texture.value?.dispose()
   }
 

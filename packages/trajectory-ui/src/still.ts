@@ -28,14 +28,17 @@ export function basis(eye: Vector, upHint: Vector = [0, 0, 1]): Pick<Projection,
   return { right, up: cross(toEye, right), eye: toEye }
 }
 
+/** Corner 0 is the origin; 4, 2 and 1 in the index add a, b and c. */
+export function cellCorners(cell: Cell): Vector[] {
+  const out: Vector[] = [], [a, b, c] = cellVectors(cell), o = cell.origin
+  for (const i of [0, 1]) for (const j of [0, 1]) for (const k of [0, 1]) out.push([o[0] + i * a[0] + j * b[0] + k * c[0], o[1] + i * a[1] + j * b[1] + k * c[1], o[2] + i * a[2] + j * b[2] + k * c[2]])
+  return out
+}
+
 /** The eight corners that must stay in view: the cell, or the atoms' bounds without one. */
 export function corners(frame: Frame): Vector[] {
+  if (frame.cell !== undefined) return cellCorners(frame.cell)
   const out: Vector[] = []
-  if (frame.cell !== undefined) {
-    const [a, b, c] = cellVectors(frame.cell), o = frame.cell.origin
-    for (const i of [0, 1]) for (const j of [0, 1]) for (const k of [0, 1]) out.push([o[0] + i * a[0] + j * b[0] + k * c[0], o[1] + i * a[1] + j * b[1] + k * c[1], o[2] + i * a[2] + j * b[2] + k * c[2]])
-    return out
-  }
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity], p = frame.positions
   for (let i = 0; i < p.length; i++) { const axis = i % 3; min[axis] = Math.min(min[axis]!, p[i]!); max[axis] = Math.max(max[axis]!, p[i]!) }
   if (p.length === 0) return [[0, 0, 0]]
@@ -43,15 +46,18 @@ export function corners(frame: Frame): Vector[] {
   return out
 }
 
-/** Fit the whole model into `width` × `height`, seen from `eye`. Direction and margin follow the 3D view's `iso`, so starting 3D does not move the picture. */
-export function fitProjection(frame: Frame, width: number, height: number, eye: Vector = [0.52, -0.77, 0.4]): Projection {
-  const axes = basis(eye), points = corners(frame)
+/** The direction of the 3D view's `iso`. */
+const ISO: Vector = [0.52, -0.77, 0.4]
+
+/** Fit the whole model closely into `width` × `height`, seen from `eye`. `radius` is how far atoms reach beyond their centres, in Å. */
+export function fitProjection(frame: Frame, width: number, height: number, radius: number, eye: Vector = ISO, up?: Vector): Projection {
+  const axes = basis(eye, up), points = corners(frame)
   const span = (axis: Vector): readonly [number, number] => {
     const values = points.map(point => dot(point, axis))
     return [Math.min(...values), Math.max(...values)]
   }
-  const [left, right] = span(axes.right), [bottom, top] = span(axes.up), [far, near] = span(axes.eye), margin = 3
-  const scale = Math.min(width / (right - left + margin), height / (top - bottom + margin)) / 1.06
+  const [left, right] = span(axes.right), [bottom, top] = span(axes.up), [far, near] = span(axes.eye), margin = Math.max(radius * 2, 0.1)
+  const scale = Math.min(width / (right - left + margin), height / (top - bottom + margin))
   const mid = (axis: Vector, low: number, high: number): Vector => [axis[0] * (low + high) / 2, axis[1] * (low + high) / 2, axis[2] * (low + high) / 2]
   const x = mid(axes.right, left, right), y = mid(axes.up, bottom, top), z = mid(axes.eye, far, near)
   return { ...axes, target: [x[0] + y[0] + z[0], x[1] + y[1] + z[1], x[2] + y[2] + z[2]], scale }
@@ -64,6 +70,10 @@ export function invert(cell: Cell): readonly [Vector, Vector, Vector] | undefine
   return [over(cross(b, c)), over(cross(c, a)), over(cross(a, b))]
 }
 
+const drawnSize = ({ representation }: StillStyle): number => representation === 'points' ? 0.3 : representation === 'ball-and-stick' ? 0.5 : 1
+/** Å of the largest atom on show. */
+export const largestRadius = (style: StillStyle): number => style.species.reduce((most, { radius, visible }) => visible ? Math.max(most, radius) : most, 0) * style.radiusScale * drawnSize(style)
+
 /** Draws into `image`, which stays transparent where there is nothing. */
 export function drawStill(image: ImageData, frame: Frame, topology: Topology, style: StillStyle, view: Projection): void {
   const { width, height, data } = image, pixels = new Uint32Array(data.buffer, data.byteOffset, width * height)
@@ -71,7 +81,7 @@ export function drawStill(image: ImageData, frame: Frame, topology: Topology, st
   pixels.fill(0)
   const { right, up, eye, target, scale } = view, { positions, cell } = frame
   const inverse = cell === undefined ? undefined : invert(cell), vectors = cell === undefined ? undefined : cellVectors(cell)
-  const size = style.representation === 'points' ? 0.3 : style.representation === 'ball-and-stick' ? 0.5 : 1
+  const size = drawnSize(style)
   const kinds = style.species.map(species => ({
     r: parseInt(species.color.slice(1, 3), 16), g: parseInt(species.color.slice(3, 5), 16), b: parseInt(species.color.slice(5, 7), 16),
     radius: species.radius * style.radiusScale * size * scale, visible: species.visible,

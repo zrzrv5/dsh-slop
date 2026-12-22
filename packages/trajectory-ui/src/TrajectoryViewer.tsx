@@ -1,16 +1,17 @@
-import type { AtomView, CreateAtomView, MeasureDistance, Topology, TrajectoryClient, TrajectoryNotice, ViewDirection, ViewInsets } from '@dsh-slop/workbench-contract'
+import type { AtomView, CreateAtomView, MeasureDistance, Topology, TrajectoryClient, ViewDirection, ViewInsets } from '@dsh-slop/workbench-contract'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode, type RefObject } from 'react'
 import { AtomStage, type StageHandle } from './AtomStage.tsx'
 import { lookOrFlip, rotate, zoom } from './camera.ts'
 import { IconButton } from './controls.tsx'
-import { baseName, formatBytes, formatCell, formatCount, splitName } from './format.ts'
-import { useFold, usePlayer, useSize, useTheme } from './hooks.ts'
-import { AtomsIcon, ChevronIcon, ControlsIcon, CopyImageIcon, FitIcon, WarningIcon } from './icons.tsx'
+import type { CellLabel } from './cell-labels.ts'
+import { baseName, formatBytes, formatCount, splitName, unitText } from './format.ts'
+import { useClientPlayer, useFold, usePlayer, useSize, useTheme } from './hooks.ts'
+import { AtomsIcon, ControlsIcon, CopyImageIcon, FitIcon, WarningIcon } from './icons.tsx'
 import { copyImage } from './image.ts'
 import { Inspector } from './Inspector.tsx'
 import { messages, type Messages, type ViewerLocale } from './messages.ts'
-import { Gizmo, SelectionCard, SelectionMarks } from './overlays.tsx'
-import { TrajectoryPlayer } from './player.ts'
+import { CellLabels, Gizmo, SelectionCard, SelectionMarks } from './overlays.tsx'
+import type { TrajectoryPlayer } from './player.ts'
 import { atomId, atomWithId, speciesCounts, speciesStyles } from './species.ts'
 import { defaultSettings, type Theme, type TrajectorySource, type ViewerErrorCode, type ViewerState, type ViewSettings } from './state.ts'
 import { StillCanvas } from './StillCanvas.tsx'
@@ -43,7 +44,7 @@ export interface TrajectoryViewerProps {
 
 /** The full viewer. Fills its container, which must have a height. */
 export function TrajectoryViewer(props: TrajectoryViewerProps): ReactElement {
-  const { source, machine, locale, className, onRetry, onSignIn } = props
+  const { source, locale, className, onRetry, onSignIn } = props
   const t = messages(locale), theme = useTheme(props.theme)
   return (
     <section className={`${tokens.tokens} ${css.viewer} ${className ?? ''}`} data-theme={theme} lang={locale ?? 'en'} aria-label={props.name ?? t.viewport}>
@@ -51,7 +52,7 @@ export function TrajectoryViewer(props: TrajectoryViewerProps): ReactElement {
         ? <Ready {...props} client={source.client} theme={theme} t={t} />
         : (
           <div className={css.stage}>
-            {props.name !== undefined && source.status !== 'empty' && <div className={css.top}><div className={css.info}><Title name={props.name} more={0} link={undefined} /><p className={css.facts}>{machine !== undefined && <span>{machine}</span>}</p></div></div>}
+            {props.name !== undefined && source.status !== 'empty' && <div className={css.top}><h2 className={css.title} title={props.name}><Name name={props.name} /></h2></div>}
             <SourceState source={source} t={t} onRetry={onRetry} onSignIn={onSignIn} />
           </div>
         )}
@@ -89,27 +90,17 @@ function ByteProgress({ read, total, t }: { readonly read: number | undefined; r
   )
 }
 
-function Title({ name, more, link }: { readonly name: string; readonly more: number; readonly link: 'live' | 'lost' | undefined }): ReactElement {
+/** A long name loses its middle, so the extension stays. */
+function Name({ name }: { readonly name: string }): ReactElement {
   const [head, tail] = splitName(baseName(name))
-  return (
-    <h2 className={css.title} title={name}>
-      {link !== undefined && <i className={css.link} data-link={link} />}
-      <span>{head}</span><span>{tail}</span>{more > 0 && <small>+{more}</small>}
-    </h2>
-  )
+  return <><span>{head}</span><span>{tail}</span></>
 }
 
 interface ReadyProps extends TrajectoryViewerProps { readonly client: TrajectoryClient; readonly theme: Theme; readonly t: Messages }
 
 function Ready(props: ReadyProps): ReactElement {
-  const { client, cacheBytes } = props
-  const [player, setPlayer] = useState<TrajectoryPlayer>()
-  const startFrame = useRef(props.initialState?.frame)
-  useEffect(() => {
-    const next = new TrajectoryPlayer(client, { ...(cacheBytes === undefined ? {} : { maxBytes: cacheBytes }), ...(startFrame.current === undefined ? {} : { startFrame: startFrame.current }) })
-    setPlayer(next)
-    return () => { next.dispose() }
-  }, [client, cacheBytes])
+  const { client, cacheBytes, initialState } = props
+  const player = useClientPlayer(client, { ...(cacheBytes === undefined ? {} : { maxBytes: cacheBytes }), ...(initialState?.frame === undefined ? {} : { startFrame: initialState.frame }) })
   return player === undefined ? <div className={css.stage} /> : <Workspace {...props} player={player} />
 }
 
@@ -120,14 +111,16 @@ function Workspace(props: ReadyProps & { readonly player: TrajectoryPlayer }): R
   const { client, player, theme, t, machine, createAtomView, measureDistance, initialState, onStateChange, onRetry } = props
   const root = useRef<HTMLDivElement>(null), size = useSize(root), fold = useFold(root, size)
   const placement = fold !== undefined ? (fold.axis === 'x' ? 'docked' : 'sheet') : placementFor(size?.width ?? 420, size?.height ?? 800)
-  const stageBox = useRef<HTMLDivElement>(null), top = useRef<HTMLDivElement>(null), bottom = useRef<HTMLDivElement>(null)
+  const stageBox = useRef<HTMLDivElement>(null), top = useRef<HTMLDivElement>(null), side = useRef<HTMLDivElement>(null), bottom = useRef<HTMLDivElement>(null)
   const [stage, setStage] = useState<StageHandle>(), view = stage?.view
   const [settings, setSettings] = useState<ViewSettings>({ ...defaultSettings, ...initialState?.settings })
   const [inspecting, setInspecting] = useState<boolean>(), open = inspecting ?? (placement === 'docked' && (size?.width ?? 0) >= 900)
-  const [selection, setSelection] = useState<readonly number[]>([])
+  /** Counts presses on the name; each one brings the Data section into view. */
+  const [dataAsked, setDataAsked] = useState(0)
+  const [selection, setSelection] = useState<readonly number[]>([]), labels = useRef<readonly CellLabel[]>([])
   const [flat, setFlat] = useState(false), [context, setContext] = useState<'ready' | 'lost'>('ready'), [toast, setToast] = useState<string>()
   const camera = useRef(initialState?.camera)
-  const { header } = client, topology = usePlayer(player, s => s.frame?.topology ?? header.topology), unit = header.lengthUnit === 'angstrom' ? 'Å' : ''
+  const { header } = client, topology = usePlayer(player, s => s.frame?.topology ?? header.topology), unit = unitText(header.lengthUnit)
   const hasTimeline = usePlayer(player, s => s.progress.indexedFrames > 1 || !(s.progress.complete || s.progress.failure !== undefined))
   const background = useBackground(root, theme)
 
@@ -143,8 +136,8 @@ function Workspace(props: ReadyProps & { readonly player: TrajectoryPlayer }): R
     const under = above === undefined ? 0 : Math.max(0, above.bottom - box.top), crease = foldAt.current
     // Half open like a laptop, the model stands above the hinge.
     const floor = Math.max(below === undefined ? 0 : box.bottom - below.top, crease?.axis === 'y' ? box.height - crease.start : 0, 0)
-    // Normally the model sits below the file card. A low, wide stage has more room beside it.
-    const left = Math.max(0, ...Array.from(top.current?.children ?? [], card => card.getBoundingClientRect().right - box.left)), right = 88
+    // Normally the model sits below the name. A low, wide stage has more room beside it.
+    const left = Math.max(0, ...Array.from(top.current?.children ?? [], item => item.getBoundingClientRect().right - box.left)), right = side.current === null ? 0 : box.right - side.current.getBoundingClientRect().left
     const beside = Math.min(box.width - left - right, box.height - floor), beneath = Math.min(box.width, box.height - under - floor)
     return beside > beneath ? { top: 0, bottom: floor, left, right } : { top: under, bottom: floor, left: 0, right: 0 }
   }, [])
@@ -182,7 +175,8 @@ function Workspace(props: ReadyProps & { readonly player: TrajectoryPlayer }): R
 
   const copy = (): void => {
     if (view === undefined) return
-    copyImage(view, `${baseName(props.name ?? header.sources[0] ?? 'trajectory')}-${player.getSnapshot().target + 1}`)
+    const shown = { labels: labels.current, width: stageBox.current?.clientWidth ?? 1, color: theme === 'dark' ? '#f9fafb' : '#0f1115', halo: background }
+    copyImage(view, `${baseName(props.name ?? header.sources[0] ?? 'trajectory')}-${player.getSnapshot().target + 1}`, shown)
       .then(result => { setToast(result === 'copied' ? t.copied : t.saved) }, () => { setToast(t.copyFailed) })
   }
 
@@ -214,21 +208,23 @@ function Workspace(props: ReadyProps & { readonly player: TrajectoryPlayer }): R
       <div className={css.stage} ref={stageBox}>
         <div className={css.viewport} tabIndex={0} role="group" aria-label={t.viewport} aria-description={t.keys}>
           {flat
-            ? <StillCanvas player={player} topology={topology} settings={settings} theme={theme} insets={insets} />
+            ? <StillCanvas player={player} topology={topology} settings={settings} theme={theme} unit={unit} insets={insets} />
             : (
               <AtomStage
                 player={player} topology={topology} createAtomView={createAtomView} settings={settings} theme={theme} background={background} selection={selection}
                 camera={camera.current} insets={insets} onPick={onPick} onStage={setStage} onContext={setContext} onUnavailable={() => { setFlat(true) }}
               />
             )}
+          {view !== undefined && settings.showCell && <CellLabels view={view} player={player} unit={unit} shown={labels} />}
           {view !== undefined && selection.length > 0 && <SelectionMarks view={view} player={player} selection={selection} settings={settings} measureDistance={measureDistance} />}
         </div>
         <div className={css.top} ref={top}>
-          <Info player={player} name={props.name ?? header.sources[0] ?? ''} more={Math.max(0, header.sources.length - 1)} machine={machine} atoms={topology.atomCount} unit={unit} showStep={!hasTimeline} t={t} />
+          <Heading player={player} name={props.name ?? header.sources[0] ?? ''} format={t.formats[header.format]} open={open} t={t} onPress={() => { setInspecting(true); setDataAsked(dataAsked + 1) }} />
           {!open && <Legend topology={topology} settings={settings} t={t} onChange={setSettings} />}
         </div>
-        <div className={css.side}>
-          <div className={css.tools} role="toolbar" aria-orientation="vertical" aria-label={t.view}>
+        <Reading player={player} t={t} />
+        <div className={css.side} ref={side}>
+          <div className={css.tools} role="toolbar" aria-label={t.view}>
             <IconButton label={t.controls} pressed={open} onClick={() => { setInspecting(!open) }}><ControlsIcon /></IconButton>
             <IconButton label={t.fit} disabled={view === undefined} onClick={() => { stage?.fit() }}><FitIcon /></IconButton>
             <IconButton label={t.copyImage} disabled={view === undefined} onClick={copy}><CopyImageIcon /></IconButton>
@@ -243,7 +239,7 @@ function Workspace(props: ReadyProps & { readonly player: TrajectoryPlayer }): R
       </div>
       {open && (
         <Inspector
-          player={player} header={header} topology={topology} settings={settings} unit={unit} t={t} view={view} placement={placement} fold={fold} extent={fold === undefined || size === undefined ? undefined : (fold.axis === 'x' ? size.width : size.height) - fold.end}
+          player={player} header={header} machine={machine} dataAsked={dataAsked} topology={topology} settings={settings} unit={unit} t={t} view={view} placement={placement} fold={fold} extent={fold === undefined || size === undefined ? undefined : (fold.axis === 'x' ? size.width : size.height) - fold.end}
           onChange={setSettings} onLook={look} onSelect={select} onClose={() => { setInspecting(false) }}
         />
       )}
@@ -251,36 +247,22 @@ function Workspace(props: ReadyProps & { readonly player: TrajectoryPlayer }): R
   )
 }
 
-function Info({ player, name, more, machine, atoms, unit, showStep, t }: { readonly player: TrajectoryPlayer; readonly name: string; readonly more: number; readonly machine: string | undefined; readonly atoms: number; readonly unit: string; readonly showStep: boolean; readonly t: Messages }): ReactElement {
-  const link = usePlayer(player, s => s.link), progress = usePlayer(player, s => s.progress), cell = usePlayer(player, s => s.frame?.cell), step = usePlayer(player, s => s.frame?.step)
+/** One quiet line. Everything else about the file is in the Data section, which it opens. */
+function Heading({ player, name, format, open, t, onPress }: { readonly player: TrajectoryPlayer; readonly name: string; readonly format: string; readonly open: boolean; readonly t: Messages; readonly onPress: () => void }): ReactElement {
+  const notes = usePlayer(player, s => s.progress.notices.length)
   return (
-    <div className={css.info}>
-      <Title name={name} more={more} link={link} />
-      <p className={css.facts}>
-        {machine !== undefined && <span>{machine}</span>}
-        <span>{t.atoms(atoms)}</span>
-        {cell !== undefined && <span>{formatCell(cell, unit)}</span>}
-        {showStep && step !== undefined && <span>{t.step(step)}</span>}
-      </p>
-      {!progress.complete && progress.failure === undefined && <ByteProgress read={progress.bytesRead} total={progress.bytesTotal} t={t} />}
-      {progress.notices.length > 0 && <Notices notices={progress.notices} t={t} />}
-    </div>
+    <h2 className={css.title}>
+      <button type="button" title={name} aria-expanded={open} onClick={onPress}>
+        <Name name={name} /><small>{format}</small>{notes > 0 && <i role="img" aria-label={t.notices(notes)} title={t.notices(notes)} />}
+      </button>
+    </h2>
   )
 }
 
-/** Open from the start where there is room, because a cut-off file is worth knowing about. */
-function Notices({ notices, t }: { readonly notices: readonly TrajectoryNotice[]; readonly t: Messages }): ReactElement {
-  const root = useRef<HTMLDetailsElement>(null)
-  useLayoutEffect(() => {
-    const stage = root.current?.closest(`.${css.stage}`)
-    if (root.current !== null && stage) root.current.open = stage.clientWidth >= 560 && stage.clientHeight >= 560
-  }, [])
-  return (
-    <details className={css.notices} ref={root}>
-      <summary>{notices.some(notice => notice.code === 'truncated') && <WarningIcon size={14} />}{t.notices(notices.length)}<ChevronIcon size={14} /></summary>
-      {notices.map(notice => <p key={`${notice.code}${notice.source}`}>{t.notice({ ...notice, source: baseName(notice.source) })}</p>)}
-    </details>
-  )
+/** A thin line along the top edge while the file is still being read. */
+function Reading({ player, t }: { readonly player: TrajectoryPlayer; readonly t: Messages }): ReactElement | null {
+  const progress = usePlayer(player, s => s.progress)
+  return progress.complete || progress.failure !== undefined ? null : <div className={css.reading}><ByteProgress read={progress.bytesRead} total={progress.bytesTotal} t={t} /></div>
 }
 
 function Legend({ topology, settings, t, onChange }: { readonly topology: Topology; readonly settings: ViewSettings; readonly t: Messages; readonly onChange: (settings: ViewSettings) => void }): ReactElement {
@@ -291,8 +273,8 @@ function Legend({ topology, settings, t, onChange }: { readonly topology: Topolo
         const { color, visible } = styles[index]!
         return (
           <li key={label}>
-            <button type="button" role="switch" aria-checked={visible} aria-label={t.showSpecies(label)} title={t.showSpecies(label)} onClick={() => { onChange({ ...settings, hidden: visible ? [...settings.hidden, label] : settings.hidden.filter(hidden => hidden !== label) }) }}>
-              <i style={{ background: color }} />{label}<span>{formatCount(counts[index]!)}</span>
+            <button type="button" role="switch" aria-checked={visible} aria-label={t.showSpecies(label)} title={`${t.showSpecies(label)} (${t.atoms(counts[index]!)})`} onClick={() => { onChange({ ...settings, hidden: visible ? [...settings.hidden, label] : settings.hidden.filter(hidden => hidden !== label) }) }}>
+              <i style={{ background: color }} />{label}
             </button>
           </li>
         )
@@ -308,7 +290,7 @@ function Status({ player, context, flat, toast, t, onRetry }: { readonly player:
   if (toast !== undefined) { content = toast; warn = false }
   else if (context === 'lost') content = t.contextLost
   else if (link === 'lost') content = t.linkLost
-  else if (failure !== undefined) content = <>{t.indexFailed(baseName(failure.source), failure.message)}{onRetry !== undefined && <button type="button" onClick={onRetry}>{t.retry}</button>}</>
+  else if (failure !== undefined) content = <>{t.readingStopped}{onRetry !== undefined && <button type="button" onClick={onRetry}>{t.retry}</button>}</>
   else if (failed !== undefined) content = <>{t.frameFailed(formatCount(failed + 1))}<button type="button" onClick={() => { player.retry() }}>{t.retry}</button></>
   else if (flat) content = t.noWebgl
   return <div className={css.statusLine} role="status">{content !== undefined && <p data-warn={warn || undefined}>{warn && <WarningIcon size={15} />}<span>{content}</span></p>}</div>

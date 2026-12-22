@@ -1,12 +1,12 @@
 /** The passes that turn atoms into a picture: surfaces, occlusion, shading, and either a quick smooth copy or an accumulated average. */
 import {
-  BufferAttribute, BufferGeometry, ConstantAlphaFactor, CustomBlending, DepthTexture, GLSL3, HalfFloatType, LinearFilter, Matrix4, Mesh, NearestFilter, NoBlending,
+  BufferAttribute, BufferGeometry, Color, ConstantAlphaFactor, CustomBlending, DepthTexture, GLSL3, HalfFloatType, LinearFilter, Matrix4, Mesh, NearestFilter, NoBlending,
   OneMinusConstantAlphaFactor, Camera, RawShaderMaterial, RedFormat, UnsignedIntType, Vector2, Vector3, WebGLRenderTarget, type IUniform, type OrthographicCamera,
   type PerspectiveCamera, type WebGLRenderer,
 } from 'three'
 import type { Atoms } from './atoms.ts'
 import type { Overlay } from './overlay.ts'
-import type { Tier } from './quality.ts'
+import { isSimple, type Tier } from './quality.ts'
 import { BLUR_FRAGMENT, OCCLUSION_FRAGMENT, PRESENT_FRAGMENT, SCREEN_VERTEX, SHADE_FRAGMENT } from './shaders.ts'
 import type { Rgb } from './style.ts'
 
@@ -37,24 +37,30 @@ export class Targets {
   readonly occlusion = grayTarget()
   readonly blurred = grayTarget()
   readonly shaded = pixelTarget(LinearFilter)
+  /** The simple pass: colour and depth at once. */
+  readonly simple = new WebGLRenderTarget(1, 1, { minFilter: LinearFilter, magFilter: LinearFilter, depthTexture: new DepthTexture(1, 1, UnsignedIntType) })
   readonly average = new WebGLRenderTarget(1, 1, { type: HalfFloatType, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: false })
 
   constructor(public width: number, public height: number) {}
 
-  fit({ scale, occlusionScale }: Tier, accumulate: boolean): void {
+  fit(tier: Tier, accumulate: boolean): void {
+    const { scale, occlusionScale } = tier
     const size = (factor: number): [number, number] => [Math.max(1, Math.round(this.width * factor)), Math.max(1, Math.round(this.height * factor))]
+    if (accumulate) this.average.setSize(this.width, this.height)
+    if (isSimple(tier)) { this.simple.setSize(...size(scale)); return }
     this.surfaces.setSize(...size(scale))
     this.shaded.setSize(...size(scale))
     this.occlusion.setSize(...size(scale * occlusionScale))
     this.blurred.setSize(...size(scale * occlusionScale))
-    if (accumulate) this.average.setSize(this.width, this.height)
   }
 
   dispose(): void {
-    this.surfaces.depthTexture?.dispose()
-    for (const target of [this.surfaces, this.occlusion, this.blurred, this.shaded, this.average]) target.dispose()
+    for (const target of [this.surfaces, this.simple]) target.depthTexture?.dispose()
+    for (const target of [this.surfaces, this.simple, this.occlusion, this.blurred, this.shaded, this.average]) target.dispose()
   }
 }
+
+const fogAmount = ({ dark }: Look): number => dark ? 0.5 : 0.36
 
 /** Screen passes ignore it, but three.js wants one. */
 const NO_CAMERA = new Camera()
@@ -90,8 +96,8 @@ export class Pipeline {
   /** One frame straight to `output`, edges smoothed in place. */
   quick(targets: Targets, tier: Tier, camera: ViewCamera, look: Look, output: WebGLRenderTarget | null): void {
     targets.fit(tier, false)
-    this.shade(targets, tier, camera, look, 0)
-    this.present(targets.shaded, output, tier.scale < 1 || look.devicePixelRatio < 3)
+    const picture = this.shade(targets, tier, camera, look, 0)
+    this.present(picture, output, tier.scale < 1 || look.devicePixelRatio < 3)
     this.drawOverlay(targets, camera, output, targets.width, targets.height, look)
   }
 
@@ -100,11 +106,11 @@ export class Pipeline {
     targets.fit(tier, true)
     const { width, height } = targets, [x, y] = jitter(index)
     camera.setViewOffset(width, height, x, y, width, height)
-    this.shade(targets, tier, camera, look, index)
-    this.drawOverlay(targets, camera, targets.shaded, targets.shaded.width, targets.shaded.height, look)
+    const picture = this.shade(targets, tier, camera, look, index)
+    this.drawOverlay(targets, camera, picture, picture.width, picture.height, look)
     camera.clearViewOffset()
     this.materials.accumulate.blendAlpha = 1 / (index + 1)
-    this.uniforms.uColor.value = targets.shaded.texture
+    this.uniforms.uColor.value = picture.texture
     this.uniforms.uSmooth.value = false
     this.uniforms.uWeight.value = 1
     this.draw(this.materials.accumulate, targets.average)
@@ -129,7 +135,25 @@ export class Pipeline {
     this.renderer.render(this.screen, NO_CAMERA)
   }
 
-  private shade(targets: Targets, { scale, taps, occlusionScale }: Tier, camera: ViewCamera, look: Look, sample: number): void {
+  /** Draws the atoms and returns the target that holds them. Leaves their depth in `uDepth`, where the overlay finds it. */
+  private shade(targets: Targets, tier: Tier, camera: ViewCamera, look: Look, sample: number): WebGLRenderTarget {
+    return isSimple(tier) ? this.shadeSimply(targets.simple, camera, look) : this.shadeFully(targets, tier, camera, look, sample)
+  }
+
+  private shadeSimply(target: WebGLRenderTarget, camera: ViewCamera, look: Look): WebGLRenderTarget {
+    const { uniforms: u, renderer, atoms } = this, perspective = camera.type === 'PerspectiveCamera', [r, g, b] = look.background, alpha = look.backgroundAlpha
+    atoms.prepare('simple', target.height * camera.projectionMatrix.elements[5]! / 2, perspective)
+    atoms.setFog(look.fog, look.fogStart, look.fogEnd, fogAmount(look))
+    renderer.setRenderTarget(target)
+    renderer.setClearColor(new Color(r * alpha, g * alpha, b * alpha), alpha)
+    renderer.clear()
+    renderer.render(atoms.scene, camera)
+    u.uDepth.value = target.depthTexture
+    u.uUnproject.value.copy(camera.projectionMatrixInverse)
+    return target
+  }
+
+  private shadeFully(targets: Targets, { scale, taps, occlusionScale }: Tier, camera: ViewCamera, look: Look, sample: number): WebGLRenderTarget {
     const { uniforms: u, renderer } = this, { surfaces, occlusion, blurred, shaded } = targets
     const perspective = camera.type === 'PerspectiveCamera', perUnit = surfaces.height * camera.projectionMatrix.elements[5]! / 2
     this.atoms.prepare('color', perUnit, perspective)
@@ -163,7 +187,7 @@ export class Pipeline {
     u.uFog.value.set(...look.fog)
     u.uFogStart.value = look.fogStart
     u.uFogEnd.value = look.fogEnd
-    u.uFogAmount.value = look.dark ? 0.5 : 0.36
+    u.uFogAmount.value = fogAmount(look)
     u.uDark.value = look.dark
     // On atoms a few pixels wide the outline would be all that is left of them.
     const span = look.atomSize * perUnit / (perspective ? Math.max(1, (look.fogStart + look.fogEnd) / 2) : 1) / (look.devicePixelRatio * scale)
@@ -172,13 +196,14 @@ export class Pipeline {
     const thickness = Math.max(1, look.devicePixelRatio * scale * 0.7)
     u.uEdgeStep.value.set(thickness / surfaces.width, thickness / surfaces.height)
     this.draw(this.materials.shade, shaded)
+    return shaded
   }
 
   private drawOverlay(targets: Targets, camera: ViewCamera, output: WebGLRenderTarget | null, width: number, height: number, look: Look): void {
     const { uniforms: u, mesh } = this.overlay
     if (mesh.geometry.instanceCount === 0) return
     const { uViewport } = u, offset = camera.view?.enabled ? camera.view : null
-    u.uDepth.value = targets.surfaces.depthTexture as never
+    u.uDepth.value = this.uniforms.uDepth.value as never
     u.uResolution.value.set(width, height)
     u.uRatio.value = width / uViewport.value.x
     u.uShift.value.set(-(offset?.offsetX ?? 0) / u.uRatio.value, (offset?.offsetY ?? 0) / u.uRatio.value)

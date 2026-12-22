@@ -56,8 +56,10 @@ function useSource(): TrajectorySource {
     else if (state === 'loading') setSource({ status: 'loading', ...(params.has('read') ? { bytesRead: number('read')! * 1e6, bytesTotal: 512e6 } : {}) })
     else if (state !== 'ready') setSource({ status: 'error', code: state as ViewerErrorCode, ...(params.has('detail') ? { detail: text('detail')! } : {}) })
     else {
-      const client = openMock()
+      let client = openMock()
       setSource({ status: 'ready', client })
+      // The run wrote more: `replaceClient(400)` in the console.
+      Object.assign(window, { replaceClient: (frames: number) => { params.set('frames', String(frames)); client.close(); client = openMock(); setSource({ status: 'ready', client }) } })
       return () => { client.close() }
     }
     return undefined
@@ -81,11 +83,11 @@ function Viewer({ renderer }: { readonly renderer: Renderer }): ReactElement {
 function Chat({ renderer, count }: { readonly renderer: Renderer; readonly count: number }): ReactElement {
   const source = useSource(), caption = locale === 'zh-CN' ? '1200 K 下的熔体，最后一帧' : 'Melt at 1200 K, last frame'
   return (
-    <div style={{ maxWidth: 720, margin: '0 auto', padding: 16, height: '100%', boxSizing: 'border-box', overflow: 'auto' }}>
+    <div style={{ ...(params.has('figureHeight') ? { '--stv-figure-height': `${number('figureHeight')}px` } : {}), maxWidth: 720, margin: '0 auto', padding: 16, height: '100%', boxSizing: 'border-box', overflow: 'auto' }}>
       {Array.from({ length: count }, (_, i) => (
         <div key={i}>
           <p>{locale === 'zh-CN' ? '运行已完成，界面保持完整。' : 'The run finished and the interface stayed intact.'}</p>
-          <TrajectoryFigure {...common} source={source} caption={caption} frame={number('frame') ?? 0} createAtomView={renderer.createAtomView} onOpenInSidebar={next => { Object.assign(window, { opened: next }); console.info('open in sidebar', next.frame) }} />
+          <TrajectoryFigure {...common} source={source} caption={caption} frame={number('frame') ?? 0} {...(params.has('summary') ? { summary: `${number('atoms') ?? 8000} atoms: ${text('summary') || '64 Na, 64 Cl'}`, actions: <button type="button">+</button> } : {})} createAtomView={renderer.createAtomView} onOpenInSidebar={next => { Object.assign(window, { opened: next }); console.info('open in sidebar', next.frame) }} />
         </div>
       ))}
     </div>
@@ -96,7 +98,7 @@ const EXAMPLES = [
   '?view=viewer', '?view=viewer&theme=dark', '?view=viewer&locale=zh-CN&w=420', '?view=viewer&atoms=31000&notices', '?view=viewer&loadRate=20', '?view=viewer&loadRate=1', '?view=viewer&loadRate=20&noEstimate',
   '?view=viewer&latency=800', '?view=viewer&loadRate=100&failAt=80', '?view=viewer&lost=1500', '?view=viewer&bad=3', '?view=viewer&webgl=off', '?view=viewer&atoms=1&frames=1', '?view=viewer&species=14', '?view=viewer&long&notices',
   '?view=viewer&triclinic&quantized&scalars', '?view=viewer&state=empty', '?view=viewer&state=loading&read=120', '?view=viewer&state=not-connected', '?view=viewer&state=unreadable&detail=Line 4', '?view=viewer&renderer=2d',
-  '?view=figure&frame=300', '?view=figure&count=3', '?view=figure&webgl=off', '?view=figure&state=loading', '?view=figure&state=not-found',
+  '?view=figure&frame=300', '?view=figure&count=3', '?view=figure&summary&figureHeight=140', '?view=viewer&frames=7&atoms=96', '?view=figure&webgl=off', '?view=figure&state=loading', '?view=figure&state=not-found',
 ]
 
 async function start(): Promise<void> {

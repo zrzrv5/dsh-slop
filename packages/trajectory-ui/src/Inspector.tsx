@@ -1,11 +1,12 @@
-import type { AtomView, ClipPlane, Representation, Topology, TrajectoryHeader, ViewDirection } from '@dsh-slop/workbench-contract'
-import { useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react'
+import type { AtomView, ClipPlane, Quality, Representation, Topology, TrajectoryHeader, ViewDirection } from '@dsh-slop/workbench-contract'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react'
 import { IconButton, KeyValue, NumberField, Row, Segmented, Select, Switch } from './controls.tsx'
-import { baseName, cellParameters, formatCount } from './format.ts'
+import { baseName, cellParameters, formatBytes, formatCount } from './format.ts'
 import { usePlayer, type Fold } from './hooks.ts'
 import { CloseIcon, EyeIcon, EyeOffIcon } from './icons.tsx'
 import type { Messages } from './messages.ts'
-import type { TrajectoryPlayer } from './player.ts'
+import { SPEEDS, type TrajectoryPlayer } from './player.ts'
+import { QUALITIES, setQuality, useQuality } from './quality.ts'
 import { atomWithId, speciesCounts, speciesStyles } from './species.ts'
 import type { ViewSettings } from './state.ts'
 import controls from './controls.module.css'
@@ -14,6 +15,9 @@ import css from './inspector.module.css'
 export interface InspectorProps {
   readonly player: TrajectoryPlayer
   readonly header: TrajectoryHeader
+  readonly machine: string | undefined
+  /** Above zero and changed whenever someone asks for the Data section. */
+  readonly dataAsked: number
   readonly topology: Topology
   readonly settings: ViewSettings
   readonly unit: string
@@ -66,6 +70,7 @@ export function Inspector(props: InspectorProps): ReactElement {
         <DisplaySection {...props} />
         <SliceSection {...props} />
         <ViewSection {...props} />
+        <PlaybackSection {...props} />
         <DataSection {...props} />
       </div>
     </aside>
@@ -100,12 +105,15 @@ function SpeciesSection({ topology, settings, t, onChange }: InspectorProps): Re
 }
 
 function DisplaySection({ settings, t, onChange }: InspectorProps): ReactElement {
-  const id = useId(), styles: Representation[] = ['spheres', 'ball-and-stick', 'points']
+  const id = useId(), quality = useQuality(), styles: Representation[] = ['spheres', 'ball-and-stick', 'points']
   return (
     <section>
       <h3>{t.display}</h3>
       <Row label={t.representation} htmlFor={`${id}style`}>
         <Select id={`${id}style`} label={t.representation} value={settings.representation} options={styles.map(value => ({ value, label: t.representations[value] }))} onChange={value => { onChange({ ...settings, representation: value as Representation }) }} />
+      </Row>
+      <Row label={t.quality} htmlFor={`${id}quality`}>
+        <Select id={`${id}quality`} label={t.quality} value={quality} options={QUALITIES.map(value => ({ value, label: t.qualities[value] }))} onChange={value => { setQuality(value as Quality) }} />
       </Row>
       <Row label={t.size}><NumberField label={t.size} value={settings.radiusScale} min={0.1} max={3} step={0.05} decimals={2} unit="×" onChange={radiusScale => { onChange({ ...settings, radiusScale }) }} /></Row>
       <Row label={t.cell}><Switch label={t.cell} checked={settings.showCell} onChange={showCell => { onChange({ ...settings, showCell }) }} /></Row>
@@ -167,13 +175,36 @@ function ViewSection({ topology, view, t, onLook, onSelect }: InspectorProps): R
   )
 }
 
-function DataSection({ player, header, topology, unit, t }: InspectorProps): ReactElement {
-  const cell = usePlayer(player, s => s.frame?.cell), scalars = usePlayer(player, s => s.frame?.scalars), notices = usePlayer(player, s => s.progress.notices)
-  const parameters = cell === undefined ? undefined : cellParameters(cell)
+/** Also in the timeline where that has room for them. */
+function PlaybackSection({ player, t }: InspectorProps): ReactElement | null {
+  const id = useId(), frames = usePlayer(player, s => s.progress.indexedFrames), fps = usePlayer(player, s => s.fps), loop = usePlayer(player, s => s.loop)
+  if (frames < 2) return null
   return (
     <section>
+      <h3>{t.playback}</h3>
+      <Row label={t.speed} htmlFor={`${id}speed`}>
+        <Select id={`${id}speed`} label={t.speed} value={String(fps)} options={SPEEDS.map(speed => ({ value: String(speed), label: t.fps(speed) }))} onChange={value => { player.setFps(Number(value)) }} />
+      </Row>
+      <Row label={t.loop}><Switch label={t.loop} checked={loop} onChange={value => { player.setLoop(value) }} /></Row>
+    </section>
+  )
+}
+
+function DataSection({ player, header, machine, dataAsked, topology, unit, t }: InspectorProps): ReactElement {
+  const root = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (dataAsked === 0) return
+    root.current?.focus({ preventScroll: true })
+    root.current?.scrollIntoView({ block: 'start' })
+  }, [dataAsked])
+  const cell = usePlayer(player, s => s.frame?.cell), scalars = usePlayer(player, s => s.frame?.scalars), progress = usePlayer(player, s => s.progress)
+  const step = usePlayer(player, s => s.progress.indexedFrames === 1 ? s.frame?.step : undefined), { failure, notices } = progress, reading = !progress.complete && failure === undefined
+  const parameters = cell === undefined ? undefined : cellParameters(cell)
+  return (
+    <section ref={root} tabIndex={-1} aria-label={t.data}>
       <h3>{t.data}</h3>
       <dl>
+        {machine !== undefined && <KeyValue label={t.machine}>{machine}</KeyValue>}
         <KeyValue label={t.atomCount}>{formatCount(topology.atomCount)}</KeyValue>
         {parameters !== undefined && cell !== undefined && (
           <>
@@ -182,11 +213,14 @@ function DataSection({ player, header, topology, unit, t }: InspectorProps): Rea
             <KeyValue label={t.periodic}>{['a', 'b', 'c'].filter((_, axis) => cell.periodic[axis]).join(' ') || t.none}</KeyValue>
           </>
         )}
+        {step !== undefined && <KeyValue label={t.stepLabel}>{formatCount(step)}</KeyValue>}
         {Object.entries(scalars ?? {}).map(([name, value]) => <KeyValue key={name} label={name}>{Number.isInteger(value) ? String(value) : value.toPrecision(7)}</KeyValue>)}
         <KeyValue label={t.format}>{t.formats[header.format]}</KeyValue>
         <KeyValue label={t.files}>{header.sources.map(source => <span key={source} className={css.file} title={source}>{baseName(source)}</span>)}</KeyValue>
       </dl>
-      {notices.map(notice => <p key={`${notice.code}${notice.source}`} className={css.note}>{t.notice(notice)}</p>)}
+      {reading && progress.bytesTotal > 0 && <p className={css.note}>{t.loadingBytes(formatBytes(progress.bytesRead), formatBytes(progress.bytesTotal))}</p>}
+      {failure !== undefined && <p className={css.note}>{t.indexFailed(baseName(failure.source), failure.message)}</p>}
+      {notices.map(notice => <p key={`${notice.code}${notice.source}`} className={css.note}>{t.notice({ ...notice, source: baseName(notice.source) })}</p>)}
     </section>
   )
 }

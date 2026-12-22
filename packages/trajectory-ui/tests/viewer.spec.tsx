@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { StrictMode, type ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TrajectoryViewer, type TrajectorySource, type TrajectoryViewerProps, type ViewerState } from '../src/index.ts'
-import { fakeRenderer, flush, installBrowser } from './support.ts'
+import { fakeRenderer, flush, installBrowser, stored } from './support.ts'
 
 const distance: TrajectoryViewerProps['measureDistance'] = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 beforeEach(() => { installBrowser() })
@@ -166,7 +166,7 @@ describe('the selection card', () => {
     fireEvent.pointerDown(view().canvas, { clientX: 5, clientY: 5, buttons: 1 })
     fireEvent.pointerMove(view().canvas, { clientX: 7, clientY: 5, buttons: 1 })
     await pick(view(), 3)
-    expect(view()).toMatchObject({ fits: 2, animated: true, style: { insets: { bottom: 200 } } })
+    expect(view()).toMatchObject({ fits: 2, animated: true, style: { insets: { bottom: 214 } } })
     await pick(view(), 9)
     expect(view().fits).toBe(3)
     press('Escape')
@@ -211,6 +211,7 @@ describe('reading and connection', () => {
     expect(screen.getByRole('progressbar')).toBeTruthy()
     act(() => { vi.advanceTimersByTime(1000) })
     expect(screen.queryByRole('progressbar')).toBeNull()
+    expect(screen.getByRole('status').textContent).toContain('Reading stopped early')
     expect(screen.getByText(/Reading Run\.dump\.gz stopped: Unexpected data at byte 1024\./)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(onRetry).toHaveBeenCalledOnce()
@@ -226,15 +227,64 @@ describe('reading and connection', () => {
     expect(screen.queryByText(/Connection lost/)).toBeNull()
   })
 
-  it('lists cut-off and joined files', async () => {
+  it('lists cut-off and joined files among the data, without asking for attention', async () => {
     await open({ notices: [{ code: 'truncated', source: 'Run.dump.gz', step: 120000 }, { code: 'joined', source: 'Run.part1.dump.gz' }] })
-    expect(screen.getAllByText('Run.dump.gz is cut off after step 120,000. All complete frames are shown.').length).toBeGreaterThan(0)
+    expect(screen.queryByRole('status')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /^Run\.dump\.gz.*2 notes$/ }))
+    const data = screen.getByRole('region', { name: 'Data' })
+    expect(document.activeElement).toBe(data)
+    expect(data.textContent).toContain('Run.dump.gz ends inside a frame after step 120,000, for example because the run is still writing. All complete frames are shown.')
   })
 
   it('has no timeline for a single frame', async () => {
     await open({ frames: 1, atoms: 1 })
     expect(screen.queryByRole('slider', { name: 'Frame' })).toBeNull()
-    expect(screen.getAllByText('1 atom').length).toBeGreaterThan(0)
+  })
+})
+
+describe('another client for the same trajectory', () => {
+  it('keeps the frame, camera, settings, selection and controls', async () => {
+    const { rerender, element, renderer, view } = await open({}, { initialState: { frame: 7 } })
+    press('ArrowRight'); await settle()
+    fireEvent.click(screen.getByRole('switch', { name: 'Show Cl' }))
+    Object.assign(view(), { hit: { atom: 3, position: [0, 0, 0] } })
+    await click(view().canvas)
+    press('ArrowUp', { shiftKey: true })
+    const { camera, fits } = view()
+    rerender(element({ source: { status: 'ready', client: mockTrajectory({ atoms: 64, frames: 40 }) } }))
+    await settle()
+    expect(renderer.views).toHaveLength(1)
+    expect(view()).toMatchObject({ camera, fits, frames: [7, 8, 8] })
+    expect(view().style.species[2]!.visible).toBe(false)
+    expect(screen.getByRole('table')).toBeTruthy()
+    expect(screen.getByRole('slider', { name: 'Frame' }).getAttribute('aria-valuemax')).toBe('40')
+  })
+
+  it('stops at the last frame of a shorter one', async () => {
+    const { rerender, element, view } = await open({}, { initialState: { frame: 15 } })
+    rerender(element({ source: { status: 'ready', client: mockTrajectory({ atoms: 64, frames: 5 }) } }))
+    await settle()
+    expect(view().frames).toEqual([15, 4])
+  })
+})
+
+describe('rendering quality', () => {
+  const choose = (value: string): void => { fireEvent.change(screen.getByRole('combobox', { name: 'Quality' }), { target: { value } }) }
+  afterEach(() => { choose('auto') })
+
+  it('is remembered in this browser and reaches a running view', async () => {
+    const { view } = await open()
+    expect(view().style.quality).toBe('auto')
+    choose('fast')
+    expect(view().style.quality).toBe('fast')
+    expect(stored()).toEqual(['fast'])
+  })
+
+  it('works for this page when storage is blocked', async () => {
+    vi.stubGlobal('localStorage', { getItem() { throw new Error('blocked') }, setItem() { throw new Error('blocked') } })
+    const { view } = await open()
+    choose('high')
+    expect(view().style.quality).toBe('high')
   })
 })
 
@@ -242,7 +292,7 @@ describe('language and layout', () => {
   it('speaks Chinese', async () => {
     const { container } = await open({}, { locale: 'zh-CN' })
     expect(within(container).getByRole('button', { name: '播放' })).toBeTruthy()
-    expect(container.textContent).toContain('64 个原子')
+    expect(within(container).getByRole('combobox', { name: '画质' })).toBeTruthy()
   })
 
   it('opens with the controls beside the picture only where there is room', async () => {
