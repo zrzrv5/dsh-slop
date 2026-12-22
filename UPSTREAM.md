@@ -3,11 +3,13 @@
 ## Current pin
 
 - Repository: `https://github.com/deepseek-ai/deepseek-harness.git`
-- Release: `dsh-v0.3.0-rc.3`
-- Commit: `181d6850adc0aee018af2e4d66def7f42f23e3be`
-- Verified: 2026-12-16
+- Release: `dsh-v0.3.0-rc.4`
+- Commit: `22a53e17f6b4c38096bfa655da76c46f2f9887b3`
+- Verified: 2026-12-22
 
-The 0.3.0-rc.3 tag was cloned at this commit and its published npm packages were installed from the lockfile. Session format is still V4, so no migration is needed.
+The tag commit was read from GitHub and the published npm packages were installed from the lockfile. The only change over rc.3 lets the Bash tool run a command without a `description`; SLOP needed no source change.
+
+Earlier pin: `dsh-v0.3.0-rc.3` (`181d6850adc0aee018af2e4d66def7f42f23e3be`, verified 2026-12-16). Session format is V4 in both, so no migration is needed.
 
 Earlier pin: `dsh-v0.2.2-rc.5` (`9c2670d3bce5275e0d1610272958121af87787bb`, verified 2026-11-20).
 

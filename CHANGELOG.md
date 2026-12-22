@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Targets DeepSeek Harness **0.3.0-rc.3** exactly and follows its Node.js floor (24.22.3 or a later 24.x, or 26.13.1 or later). All DSH package pins move together, with Cordis 4.2.1 and React 19. See [upstream](UPSTREAM.md).
+Targets DeepSeek Harness **0.3.0-rc.4** exactly and follows its Node.js floor (24.22.3 or a later 24.x, or 26.13.1 or later). All DSH package pins move together, with Cordis 4.2.1 and React 19. See [upstream](UPSTREAM.md).
 
 **SSH sign-in no longer waits forever when macOS blocks the terminal.** A Host started by launchd from an external or removable volume can be held by macOS before OpenSSH starts, so the sign-in panel stayed on "Waiting for OpenSSH to print the host prompt…" until it expired. On macOS the Host now checks a silent sign-in terminal after five seconds; if OpenSSH never started, the sign-in fails at once and the panel says why and what to change. Verification-code prompts also offer one-time-code autofill.
 
