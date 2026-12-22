@@ -8,9 +8,11 @@ Setup is opt-in. A new Chat does not show a connection card.
 
 `/setupmachine` remains a manual shortcut. Both commands start an ordinary upstream Agent turn. The Agent renders the interactive card through `slop_setup_machine` only after explicit setup intent. Command-only history no longer creates cards: in Harness 0.2.0-rc.2 those histories remain blank and can be reused by New session.
 
-The card requires SSH target, authentication mode, and scheduler. Alias, paths, custom notes, and Deep Discovery are optional. Harmless trailing directory separators are normalized when saving setup paths; ambiguous paths remain rejected.
+The card asks for the SSH target and how to sign in; neither is guessed. Everything else is under **More options**: scheduler, alias, paths, custom notes, and Deep Discovery. The submission always contains a scheduler. When the user does not choose one, it is the scheduler already saved for the same target, otherwise `unknown`, and the closed row shows it. If the saved Machines cannot be read, the user must choose, because connecting again replaces the saved scheduler. Harmless trailing directory separators are normalized when saving setup paths; ambiguous paths remain rejected.
 
-The card has one title and shows the required connection fields first. Paths, notes, and discovery options are in an expandable section. The form stays in the main transcript outside collapsed tool activity. Its submitted call id restores the accepted values as read-only history after reopening Chat. A submitted card becomes a compact read-only request row; live connection state remains in the connection card. Machine Info shows a brief operational summary with connection, path, discovery, and audit details available on demand. Empty optional fields are omitted.
+The form stays in the main transcript outside collapsed tool activity. Its submitted call id restores the accepted values as read-only history after reopening Chat. A finished card is one line like DSH's own Tool rows: a submitted setup shows the Machine and whether it is connected, a finished connect call shows **Connected**, and Machine Info shows that it was saved. Opening the setup or Machine Info line shows its details; empty optional fields are omitted. The texts follow DSH's language, English or Simplified Chinese (`machine-card-locales.ts`).
+
+The sign-in block shows the host's current question, one field and one button. The full terminal output is behind **SSH output**. `ssh-prompt.ts` recognises only plain password, code and passphrase questions and OpenSSH's own post-quantum note; any other line, such as a Duo menu, banner, host key question or error, opens the output by itself. Closing it holds until another such line arrives. OpenSSH's `(user@host)` prefix is left out of the question but stays in the output. **Start again** cancels the ended flow before starting, because the Host would otherwise hand back the same terminal.
 
 Setup, submitted requests, connection challenges, Machine Info, transfer progress, and expanded Remote Shell output share the native Tool card's theme background, thin border, and 12px corners. The shared Machine projection subscription reloads its baseline and reconnects after a dropped feed or cursor gap, with bounded retry delays. Authentication challenges arriving after a Chat opens appear without a page refresh.
 
@@ -22,12 +24,12 @@ The card fields are:
 - SSH target in `user@host` or SSH config alias form;
 - explicit `Requires 2FA` or `Passwordless key` choice;
 - local key-file path when passwordless key is selected;
-- explicit scheduler choice: Slurm, PBS, none, or unknown;
+- scheduler: Slurm, PBS, none, or unknown;
 - optional home, work, and scratch paths;
 - optional custom notes;
 - optional Deep Discovery checkbox.
 
-Selecting **Connect** submits one bounded, non-secret tagged user message through the current Chat composer. The original card becomes read-only. The tagged message remains model-visible so the same Agent continues; its raw envelope is not shown as a duplicate user bubble or second Setup card.
+Selecting **Connect** submits one bounded, non-secret tagged user message through the current Chat composer. The original card becomes read-only. The tagged message remains model-visible so the same Agent continues; its raw envelope is not shown as a duplicate user bubble or second Setup card. An invisible marker placed directly before the message hides it. The marker stays outside the turn's activity, because DSH unmounts folded activity.
 
 The Agent must then:
 
