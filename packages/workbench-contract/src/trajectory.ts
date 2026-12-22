@@ -72,6 +72,8 @@ export interface TrajectoryProgress {
   /** Exact once `complete`; before that a projection, or undefined when none is sensible. */
   readonly estimatedFrames?: number
   readonly complete: boolean
+  /** Set when indexing stopped early; `complete` stays false. Frames below `indexedFrames` stay readable, later ones reject with this error. */
+  readonly failure?: { readonly source: string; readonly message: string }
   readonly notices: readonly TrajectoryNotice[]
   /** First frame of each source after the first, for timeline marks. */
   readonly sourceStarts: readonly number[]

@@ -40,4 +40,12 @@ describe('mock trajectory', () => {
     await expect(mock.frame(10)).rejects.toThrow(RangeError)
     mock.close()
   })
+  it('keeps indexed frames readable after indexing fails', async () => {
+    const mock = mockTrajectory({ atoms: 10, frames: 10, loadRate: 1000, failAt: 4 })
+    await new Promise<void>(resolve => { mock.onProgress(progress => { if (progress.failure !== undefined) resolve() }) })
+    expect(mock.progress).toMatchObject({ indexedFrames: 4, complete: false })
+    expect((await mock.frame(3)).index).toBe(3)
+    await expect(mock.frame(4)).rejects.toThrow('byte 1024')
+    mock.close()
+  })
 })
