@@ -19,6 +19,8 @@ The last one matters most to me. Coding tools are moving from the editor to the 
 
 My worry is that the more work checking takes, the less of it people do. So DSH-SLOP doesn't judge your results for you. It just makes it easier to look for yourself.
 
+(Or stick with `tmux` and `claude rc` if that already works for you and your cluster allows it.)
+
 The plugin adds four components to your existing DSH Chats. It creates no second Agent, shell or conversation; DSH's own tools and your domain Skills still do the actual work.
 
 | Component | What it does | Boundary |
