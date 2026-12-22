@@ -4,7 +4,7 @@ import { vi } from 'vitest'
 /** Lets settled promises run their callbacks. */
 export const flush = async (): Promise<void> => { for (let i = 0; i < 12; i++) await Promise.resolve() }
 
-export interface FakeView { readonly canvas: HTMLCanvasElement; readonly frames: number[]; readonly selections: (readonly number[])[]; style: AtomViewStyle; camera: CameraState; disposed: boolean; hit: AtomPick | null; fits: number; captures: number }
+export interface FakeView { readonly canvas: HTMLCanvasElement; readonly frames: number[]; readonly selections: (readonly number[])[]; style: AtomViewStyle; camera: CameraState; disposed: boolean; hit: AtomPick | null; fits: number; animated: boolean | undefined; captures: number }
 
 /** Records what the UI asks of a renderer. Like WebGL, a canvas can host one view in its life. */
 export function fakeRenderer(): { readonly create: CreateAtomView; readonly views: FakeView[]; readonly live: () => FakeView[]; readonly mostAtOnce: () => number } {
@@ -14,14 +14,14 @@ export function fakeRenderer(): { readonly create: CreateAtomView; readonly view
     if (used.has(canvas)) throw new Error('This canvas already hosted a view')
     used.add(canvas)
     const listeners = new Set<(camera: CameraState) => void>()
-    const record: FakeView = { canvas, frames: [], selections: [], style: initial as AtomViewStyle, camera: { position: [10, 0, 0], target: [0, 0, 0], up: [0, 0, 1], zoom: 1, projection: 'orthographic' }, disposed: false, hit: null, fits: 0, captures: 0 }
+    const record: FakeView = { canvas, frames: [], selections: [], style: initial as AtomViewStyle, camera: { position: [10, 0, 0], target: [0, 0, 0], up: [0, 0, 1], zoom: 1, projection: 'orthographic' }, disposed: false, hit: null, fits: 0, animated: undefined, captures: 0 }
     views.push(record)
     most = Math.max(most, live().length)
     const view: AtomView = {
       setTopology() {}, setFrame(frame) { record.frames.push(frame.index) }, setStyle(patch) { record.style = { ...record.style, ...patch } },
       get style() { return record.style },
       setSelection(atoms) { record.selections.push(atoms) },
-      async pick() { return record.hit }, project: () => [5, 5], fit() { record.fits += 1 }, look() {},
+      async pick() { return record.hit }, project: () => [5, 5], fit(options) { record.fits += 1; record.animated = options?.animate }, look() {},
       get camera() { return record.camera },
       set camera(next) { record.camera = next; for (const listener of listeners) listener(next) },
       resize() {}, async capture() { record.captures += 1; return new Blob(['x'], { type: 'image/png' }) },

@@ -96,12 +96,18 @@ export function AtomStage(props: AtomStageProps): ReactElement {
     resize()
     draw()
     const onZoom = (): void => { if (width > 0 && height > 0) view.resize(width, height, devicePixelRatio) }
-    const onDown = (event: PointerEvent): void => { down = event.isPrimary && event.button === 0 ? { x: event.clientX, y: event.clientY } : undefined }
-    const onMove = (event: PointerEvent): void => { if (event.buttons !== 0) untouched = false }
+    const contacts = new Set<number>(), onEnd = (event: PointerEvent): void => { contacts.delete(event.pointerId) }
+    const onDown = (event: PointerEvent): void => { contacts.add(event.pointerId); down = event.isPrimary && event.button === 0 ? { x: event.clientX, y: event.clientY } : undefined }
+    // A press that shakes a little is still a pick, not a camera move.
+    const slack = (event: PointerEvent): number => event.pointerType === 'touch' ? 9 : 4
+    const onMove = (event: PointerEvent): void => {
+      if (contacts.has(event.pointerId) && (down === undefined || Math.hypot(event.clientX - down.x, event.clientY - down.y) > slack(event))) untouched = false
+    }
     const onUp = (event: PointerEvent): void => {
-      const start = down, slack = event.pointerType === 'touch' ? 9 : 4
+      const start = down
+      onEnd(event)
       down = undefined
-      if (start === undefined || !event.isPrimary || Math.hypot(event.clientX - start.x, event.clientY - start.y) > slack) return
+      if (start === undefined || !event.isPrimary || Math.hypot(event.clientX - start.x, event.clientY - start.y) > slack(event)) return
       const box = canvas.getBoundingClientRect(), token = ++pickToken
       void view.pick(event.clientX - box.left, event.clientY - box.top).then(hit => { if (token === pickToken) read().onPick?.(hit) }, () => {})
     }
@@ -109,6 +115,7 @@ export function AtomStage(props: AtomStageProps): ReactElement {
     canvas.addEventListener('pointerdown', onDown)
     canvas.addEventListener('pointermove', onMove)
     canvas.addEventListener('pointerup', onUp)
+    canvas.addEventListener('pointercancel', onEnd)
     canvas.addEventListener('wheel', onWheel, { passive: true })
     addEventListener('resize', onZoom)
     const observer = new ResizeObserver(resize)

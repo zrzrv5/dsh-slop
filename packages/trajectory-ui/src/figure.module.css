@@ -7,7 +7,9 @@
 .start:hover span { background: var(--stv-panel); }
 .start:disabled span { opacity: .6; }
 .picture button.stop { position: absolute; top: 8px; right: 8px; border: 1px solid var(--stv-line); background: var(--stv-chrome); }
-.timeline { position: absolute; right: 10px; bottom: 10px; left: 10px; }
+/* As high as the timeline, also while it is not there. */
+.shelf { position: absolute; right: 10px; bottom: 10px; left: 10px; display: grid; align-items: center; height: 42px; pointer-events: none; }
+.shelf > * { pointer-events: auto; }
 .figure figcaption { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 4px 16px; padding: 8px 2px 0; }
 .figure figcaption > div { flex: 1 1 240px; min-width: 0; }
 .caption { font-weight: 500; overflow-wrap: anywhere; }
@@ -18,4 +20,4 @@
 .figure button.open { display: flex; flex: none; align-items: center; gap: 6px; height: 32px; margin: -2px -8px 0; padding: 0 8px; border-radius: 8px; color: var(--stv-text-2); font-size: 12px; font-weight: 500; }
 .figure button.open:hover { background: var(--stv-fill); color: var(--stv-text); }
 @media (max-width: 600px) { .picture { aspect-ratio: 4 / 3; } }
-@media (pointer: coarse) { .figure button.open { height: 44px; } .start span { height: 40px; } }
+@media (pointer: coarse) { .shelf { height: 50px; } .figure button.open { height: 44px; } .start span { height: 40px; } }
