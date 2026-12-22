@@ -2,13 +2,12 @@ import { MachineIoError, type FileEntry } from '@dsh-slop/workbench-contract'
 import { defaultSettings } from '@dsh-slop/trajectory-ui'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import WebSocket from 'ws'
-import { en } from '../src/client/locales.ts'
 import { TrajectoryLink, type LinkSocket } from '../src/client/trajectory/link.ts'
 import { folderMayHoldStructure, looksLikeStructure, mayBeText, partsOfRun } from '../src/client/trajectory/names.ts'
 import { connectionFailure, OpenTrajectory, structureName, ViewMemory, viewerKey, viewerTitle } from '../src/client/trajectory/open-trajectory.ts'
 import { structureCard, structureCardDefinition } from '../src/client/trajectory/structure-card.ts'
-import { facts, formulaOf } from '../src/client/trajectory/StructureFigure.tsx'
-import { CARD_KEY, type StructureView } from '../src/structure.ts'
+import { countTypes } from '../src/client/trajectory/StructureFigure.tsx'
+import { CARD_KEY, type StructureCard } from '../src/structure.ts'
 import { dump, MemoryFiles } from './fixtures.ts'
 import { trajectoryHost } from './trajectory-host.ts'
 
@@ -77,6 +76,61 @@ describe('a trajectory in the browser', () => {
     expect(sockets).toHaveLength(2)
     expect((await client.frame(1)).step).toBe(10)
     expect(ready(trajectory)).toMatchObject({ client, changed: false })
+  })
+
+  it('goes on after a reconnect although the job wrote on, and takes up the new frames when asked', async () => {
+    const files = new MemoryFiles()
+    files.put('/run.dump', dump([0, 10, 20]))
+    const { open, cut } = await page(files)
+    const trajectory = await open('/run.dump'), { client } = ready(trajectory)
+    await vi.waitFor(() => { expect(client.progress.complete).toBe(true) })
+    files.append('/run.dump', dump([30, 40]))
+    cut()
+    await vi.waitFor(() => { expect(client.link).toBe('lost') })
+    trajectory.resume()
+    await vi.waitFor(() => { expect(ready(trajectory)).toMatchObject({ grown: true, changed: false }) })
+    expect((await client.frame(2)).step).toBe(20)
+    expect(client.progress).toMatchObject({ indexedFrames: 3, complete: true })
+
+    const seen: string[] = []
+    trajectory.state.subscribe(() => { seen.push(trajectory.state.getSnapshot().phase) })
+    await trajectory.refresh()
+    expect(new Set(seen)).toEqual(new Set(['ready']))
+    expect(ready(trajectory)).toMatchObject({ grown: false, refreshing: false })
+    expect(ready(trajectory).client.progress.indexedFrames).toBeGreaterThanOrEqual(3)
+    expect((await ready(trajectory).client.frame(4)).step).toBe(40)
+    await expect(client.frame(1)).rejects.toMatchObject({ code: 'aborted' })
+  })
+
+  it('looks for growth now and then', async () => {
+    const files = new MemoryFiles()
+    files.put('/run.dump', dump([0, 10]))
+    const { open } = await page(files), trajectory = await open('/run.dump')
+    trajectory.check()
+    files.append('/run.dump', dump([20]))
+    trajectory.check(0)
+    await vi.waitFor(() => { expect(ready(trajectory).grown).toBe(true) })
+    expect(files.peeked).toBe(1)
+  })
+
+  it('opens the content that a card was made from, or says that it is gone', async () => {
+    const files = new MemoryFiles()
+    files.put('/run.dump', dump([0, 10]))
+    const { open, link } = await page(files), { snapshot } = ready(await open('/run.dump')).client
+    const card = async () => {
+      const trajectory = new OpenTrajectory({ machineId: 'm', path: '/run.dump' }, link, snapshot)
+      closers.push(() => { trajectory.close() })
+      await trajectory.load()
+      return ready(trajectory)
+    }
+    files.append('/run.dump', dump([20]))
+    const { client, ...status } = await card()
+    expect(status).toMatchObject({ grown: true, replaced: false })
+    await vi.waitFor(() => { expect(client.progress).toMatchObject({ complete: true, indexedFrames: 2 }) })
+    files.put('/run.dump', dump([7], 3))
+    const replaced = await card()
+    expect(replaced).toMatchObject({ replaced: true, changed: false })
+    expect(countTypes(replaced.client.header.topology)).toEqual([{ label: '1', count: 3 }])
   })
 
   it('says that the file changed instead of mixing two versions', async () => {
@@ -205,27 +259,10 @@ describe('structures by their name', () => {
 })
 
 describe('the card in Chat', () => {
-  const view: StructureView = {
-    machineId: 'm', machineName: 'atlas', path: '/r/POSCAR', folder: '/r', format: 'poscar', files: ['POSCAR'], frame: 1, frames: { found: 1, complete: true }, atomCount: 1280,
-    composition: [{ label: 'Mg', element: 'Mg', count: 1024 }, { label: 'O', element: 'O', count: 1 }], lengthUnit: 'angstrom',
-    cell: { lengths: [10, 10.5, 20.12345], angles: [90, 90, 120], volume: 1, periodic: [true, true, true] },
-    minimumDistance: { distance: 1.9204, ownImage: false, atoms: [{ id: 12, label: 'Mg' }, { id: 1025, label: 'O' }] }, notices: [],
-  }
-  const t = (key: keyof typeof en, params: Record<string, unknown> = {}): string => en[key].replaceAll(/\{(\w+)\}/gu, (_, name: string) => String(params[name]))
-
-  it('shows the numbers of the tool result', () => {
-    expect(formulaOf(view.composition)).toBe('Mg₁₀₂₄O')
-    expect(formulaOf([{ label: '1', count: 20 }, { label: '2', element: 'O', count: 5 }])).toBe('1 20, 2 5')
-    expect(facts(t, view).map(({ id, value, note }) => [id, value, note])).toEqual([
-      ['atoms', '1,280', undefined], ['composition', 'Mg₁₀₂₄O', undefined], ['cell', '10 × 10.5 × 20.123 Å', '90° 90° 120°'], ['closest', '1.92 Å', 'Mg 12 – O 1025'],
-    ])
-    expect(facts(t, { ...view, lengthUnit: 'unknown', frame: 4, step: 300, notices: [{ code: 'truncated', source: 'a' }] }).map(({ id, value, note }) => [id, value, note]).slice(2)).toEqual([
-      ['cell', '10 × 10.5 × 20.123', '90° 90° 120°'], ['closest', '1.92', 'Mg 12 – O 1025'], ['frame', '4', 'step 300'], ['truncated', '', en['card.truncated']],
-    ])
-  })
+  const card: StructureCard = { folder: '/r', snapshot: [], view: { path: '/r/POSCAR', frame: 1, frames: { found: 1, complete: true }, atomCount: 2, types: [{ label: 'Mg', count: 2 }], lengthUnit: 'angstrom', notices: [] } }
 
   it('comes from a finished call only, also inside a program', () => {
-    const meta = { [CARD_KEY]: { view, versions: ['v1'] } }
+    const meta = { [CARD_KEY]: card }
     expect([structureCard(undefined), structureCard({}), structureCard({ [CARD_KEY]: null })]).toEqual([undefined, undefined, undefined])
     const match = (event: unknown) => structureCardDefinition.match(event as never)
     expect(match({ type: 'tool/result', surfaceOp: 'append', seq: 4, data: { message: { source: { callId: 'c1' } }, meta } })).toEqual({ id: 'c1', role: 'start' })

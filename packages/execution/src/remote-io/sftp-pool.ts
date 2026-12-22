@@ -19,6 +19,8 @@ interface Slot {
   readonly client: Promise<SftpClient>
   live?: SftpClient
   users: number
+  /** How long the channel is worth keeping after its last ordinary use. Brief use does not extend it. */
+  keepUntil: number
   idle?: ReturnType<typeof setTimeout>
 }
 
@@ -26,6 +28,12 @@ interface MachineSlots {
   readonly roles: Partial<Record<ChannelRole, Slot>>
   /** After a refusal, do not ask for a second channel before this time. */
   singleUntil: number
+}
+
+export interface PinOptions {
+  readonly signal?: AbortSignal | undefined
+  /** A check that repeats by itself. It uses a channel that is open, but keeps none open. */
+  readonly brief?: boolean
 }
 
 export interface SftpPoolOptions {
@@ -47,11 +55,11 @@ export class SftpPool {
   }
 
   async use<T>(machineId: MachineId, role: ChannelRole, signal: AbortSignal | undefined, operation: (client: SftpClient) => Promise<T>): Promise<T> {
-    const pinned = await this.pin(machineId, role, signal)
+    const pinned = await this.pin(machineId, role, { signal })
     try { return await operation(pinned.client) } finally { pinned.release() }
   }
 
-  async pin(machineId: MachineId, role: ChannelRole, signal?: AbortSignal): Promise<PinnedClient> {
+  async pin(machineId: MachineId, role: ChannelRole, { signal, brief = false }: PinOptions = {}): Promise<PinnedClient> {
     for (let attempt = 0; ; attempt++) {
       throwIfAborted(signal)
       const identity = await this.channels.identity(machineId)
@@ -63,7 +71,7 @@ export class SftpPool {
       const useOther = wanted === undefined && substitute !== undefined && Date.now() < machine.singleUntil
       const slot = useOther ? substitute : wanted ?? this.openSlot(machineId, machine, role, identity)
       try {
-        return await this.hold(machine, slot, signal)
+        return await this.hold(machine, slot, brief, signal)
       } catch (error) {
         if (!(error instanceof ChannelRefusedError)) throw error
         machine.singleUntil = Date.now() + SINGLE_CHANNEL_MS
@@ -111,13 +119,13 @@ export class SftpPool {
   private openSlot(machineId: MachineId, machine: MachineSlots, role: ChannelRole, identity: string): Slot {
     // Shared by every caller, so one caller's cancellation must not end it.
     const client = this.channels.openSftp(machineId).then(async channel => await SftpClient.open(channel))
-    const slot: Slot = { identity, client, users: 0 }
+    const slot: Slot = { identity, client, users: 0, keepUntil: 0 }
     machine.roles[role] = slot
     void client.then(value => { slot.live = value; if (this.closed) value.close() }, () => { if (machine.roles[role] === slot) delete machine.roles[role] })
     return slot
   }
 
-  private async hold(machine: MachineSlots, slot: Slot, signal?: AbortSignal): Promise<PinnedClient> {
+  private async hold(machine: MachineSlots, slot: Slot, brief: boolean, signal?: AbortSignal): Promise<PinnedClient> {
     slot.users += 1
     clearTimeout(slot.idle)
     let held = true
@@ -125,8 +133,9 @@ export class SftpPool {
       if (!held) return
       held = false
       slot.users -= 1
+      if (!brief) slot.keepUntil = Date.now() + this.idleMs
       if (slot.users > 0) return
-      slot.idle = setTimeout(() => { if (slot.users === 0) this.discard(slot) }, this.idleMs)
+      slot.idle = setTimeout(() => { if (slot.users === 0) this.discard(slot) }, Math.max(0, slot.keepUntil - Date.now()))
       slot.idle.unref()
     }
     try {

@@ -12,6 +12,7 @@ const authorities: RelationalAuthority[] = []
 
 function connectionRuntime(): MachineConnectionRuntime {
   return {
+    isShownReady: vi.fn(() => false),
     status: vi.fn(async () => ({ state: 'ready' })),
     requireConnection: vi.fn(async input => {
       const request = input as { machineId: string }
@@ -79,6 +80,19 @@ afterEach(async () => {
 })
 
 describe('MachineApplication boundary', () => {
+  it('lists the checked state of a Machine that is shown as connected, and checks no other', async () => {
+    const { application, inventory, runtime } = await fixture()
+    const [shown] = ['one', 'two'].map(name => inventory.createMachine({
+      sshTarget: `${name}.example.org`, authentication: { kind: 'requires-2fa' }, scheduler: 'none', paths: {}, idempotencyKey: name,
+    }).machine)
+    vi.mocked(runtime.isShownReady).mockImplementation(id => id === shown!.id)
+    vi.mocked(runtime.status).mockResolvedValue({ state: 'disconnected' })
+    const listed = await application.invoke('machine.list', {}, browserPrincipal)
+    const states = new Map((listed as unknown as { value: { id: string; connectionState: string }[] }).value.map(machine => [machine.id, machine.connectionState]))
+    expect(states.get(shown!.id)).toBe('disconnected')
+    expect(runtime.status).toHaveBeenCalledTimes(1)
+  })
+
   it('projects the effective idle policy without rewriting a legacy configured baseline', async () => {
     const { application, authority, inventory, runtime } = await fixture()
     const created = inventory.createMachine({

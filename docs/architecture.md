@@ -35,7 +35,7 @@ The three have separate authorities. Queue refers to a Machine by id but does no
 | Machine | `slop_setup_machine`, `slop_machine_list`, `slop_machine_get`, `slop_machine_connect`, `slop_machine_info_set`, `slop_machine_transfer`, `slop_machine_shell` |
 | Knowledge | `slop_knowledge_search`, `slop_knowledge_read`, `slop_knowledge_write` |
 | Queue | `slop_queue_track`, `slop_queue_list`, `slop_queue_get`, `slop_queue_update`; `slop_queue_prepare` only while the webhook is enabled |
-| Workbench | `slop_structure_view`, while Machine is on |
+| Workbench | `slop_structure_view`; files on a Machine only while Machine is on |
 
 There is no tool for data analysis, Artifacts, general file editing, job submission, cancellation or retry. DSH's own tools do those.
 

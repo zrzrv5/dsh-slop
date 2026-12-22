@@ -1,10 +1,11 @@
 /** Which files make up the trajectory that a path stands for. */
 import { gunzipSync, constants } from 'node:zlib'
-import { MachineIoError, type FileEntry, type FileVersion, type MachineFiles } from '@dsh-slop/workbench-contract'
-import { IdleSource } from './idle-source.ts'
+import { MachineIoError, type FileEntry } from '@dsh-slop/workbench-contract'
+import type { FileSnapshot } from '../../protocol.ts'
+import { IdleSource, type FileAccess } from './idle-source.ts'
+import type { PlaceFiles } from './place.ts'
 
 export interface TrajectoryTarget {
-  readonly machineId: string
   /** One file, a DeePMD system, or a folder with numbered NEB images. */
   readonly path: string
   /** Further files of the same run. Their order does not matter. */
@@ -29,17 +30,17 @@ const holds = (entry: FileEntry, kind: 'file' | 'directory'): boolean => (entry.
 interface Named { readonly path: string; readonly name: string }
 
 /** The sources of a trajectory, in order. Nothing stays open when this fails. */
-export async function trajectorySources(files: MachineFiles, target: TrajectoryTarget, signal: AbortSignal): Promise<readonly IdleSource[]> {
-  const { machineId, path } = target
+export async function trajectorySources(files: PlaceFiles, target: TrajectoryTarget, signal: AbortSignal): Promise<readonly IdleSource[]> {
+  const { path } = target
+  const access = (path: string): FileAccess => ({ open: async signal => await files.open(path, signal), peek: async signal => await files.peek(path, signal) })
   const open = async ({ path, name }: Named): Promise<IdleSource> => {
-    const reopen = async (signal: AbortSignal) => await files.open({ machineId, path }, signal)
-    const opened = await reopen(signal)
-    return new IdleSource(name, opened.size, opened.version, reopen, opened)
+    const opened = await files.open(path, signal)
+    return new IdleSource(name, { size: opened.size, version: opened.version }, access(path), opened)
   }
   // Many small files: a session is needed only when their bytes are.
   const describe = async ({ path, name }: Named): Promise<IdleSource> => {
-    const { size, version } = await files.stat({ machineId, path }, signal)
-    return new IdleSource(name, size, version, async signal => await files.open({ machineId, path }, signal))
+    const { size, version } = await files.stat(path, signal)
+    return new IdleSource(name, { size, version }, access(path))
   }
 
   if (target.parts !== undefined && target.parts.length > 0) {
@@ -47,11 +48,11 @@ export async function trajectorySources(files: MachineFiles, target: TrajectoryT
     return await inRunOrder(parts, signal)
   }
   const system = deepmdFolder(path)
-  if (system !== undefined) return await inParallel(await deepmdFiles(files, machineId, system, signal), describe)
+  if (system !== undefined) return await inParallel(await deepmdFiles(files, system, signal), describe)
   try { return [await open({ path, name: base(path) })] } catch (error) {
     if ((error as { readonly code?: unknown }).code !== 'not-a-file') throw error
   }
-  return await inParallel(await folderFiles(files, machineId, path, signal), describe)
+  return await inParallel(await folderFiles(files, path, signal), describe)
 }
 
 /** The system folder when `path` is one of a DeePMD system's own files. */
@@ -61,13 +62,13 @@ function deepmdFolder(path: string): string | undefined {
   return DEEPMD_SET_FILE.test(base(path)) && SET.test(base(folder)) ? parent(folder) : undefined
 }
 
-async function folderFiles(files: MachineFiles, machineId: string, folder: string, signal: AbortSignal): Promise<readonly Named[]> {
-  if (SET.test(base(folder))) return await deepmdFiles(files, machineId, parent(folder), signal)
-  const entries = await listAll(files, machineId, folder, signal)
-  if (entries.some(({ name }) => name === 'type.raw')) return await deepmdFiles(files, machineId, folder, signal, entries)
+async function folderFiles(files: PlaceFiles, folder: string, signal: AbortSignal): Promise<readonly Named[]> {
+  if (SET.test(base(folder))) return await deepmdFiles(files, parent(folder), signal)
+  const entries = await listAll(files, folder, signal)
+  if (entries.some(({ name }) => name === 'type.raw')) return await deepmdFiles(files, folder, signal, entries)
   const images = entries.filter(entry => holds(entry, 'directory') && IMAGE.test(entry.name)).map(({ name }) => name).sort((a, b) => Number(a) - Number(b))
   const found = images.length < 2 ? [] : await inParallel(images, async image => {
-    const inside = new Map((await listAll(files, machineId, join(folder, image), signal)).filter(entry => holds(entry, 'file') && entry.size > 0).map(entry => [entry.name, entry]))
+    const inside = new Map((await listAll(files, join(folder, image), signal)).filter(entry => holds(entry, 'file') && entry.size > 0).map(entry => [entry.name, entry]))
     // CONTCAR holds the relaxed image once the run has written it. End points usually have only POSCAR.
     const name = ['CONTCAR', 'CONTCAR.gz', 'POSCAR', 'POSCAR.gz'].find(name => inside.has(name))
     return name === undefined ? undefined : { path: join(join(folder, image), name), name: `${image}/${name}` }
@@ -77,13 +78,13 @@ async function folderFiles(files: MachineFiles, machineId: string, folder: strin
   return paths
 }
 
-async function deepmdFiles(files: MachineFiles, machineId: string, system: string, signal: AbortSignal, listed?: readonly FileEntry[]): Promise<readonly Named[]> {
-  const entries = listed ?? await listAll(files, machineId, system, signal), label = base(system)
+async function deepmdFiles(files: PlaceFiles, system: string, signal: AbortSignal, listed?: readonly FileEntry[]): Promise<readonly Named[]> {
+  const entries = listed ?? await listAll(files, system, signal), label = base(system)
   const named = (folder: string, prefix: string, name: string): Named => ({ path: join(folder, name), name: `${label}/${prefix}${name}` })
   const own = entries.filter(entry => holds(entry, 'file') && DEEPMD_FILE.test(entry.name)).map(({ name }) => named(system, '', name))
   const sets = await inParallel(entries.filter(entry => holds(entry, 'directory') && SET.test(entry.name)), async ({ name: set }) => {
     const folder = join(system, set)
-    return (await listAll(files, machineId, folder, signal)).filter(entry => holds(entry, 'file') && (DEEPMD_SET_FILE.test(entry.name) || entry.name === 'real_atom_types.npy')).map(({ name }) => named(folder, `${set}/`, name))
+    return (await listAll(files, folder, signal)).filter(entry => holds(entry, 'file') && (DEEPMD_SET_FILE.test(entry.name) || entry.name === 'real_atom_types.npy')).map(({ name }) => named(folder, `${set}/`, name))
   })
   const all = [...own, ...sets.flat()]
   if (!all.some(({ path }) => base(path) === 'type.raw')) throw new MachineIoError('unsupported', 'A DeePMD system needs a type.raw file in its folder.')
@@ -91,10 +92,10 @@ async function deepmdFiles(files: MachineFiles, machineId: string, system: strin
   return all
 }
 
-async function listAll(files: MachineFiles, machineId: string, path: string, signal: AbortSignal): Promise<readonly FileEntry[]> {
+async function listAll(files: PlaceFiles, path: string, signal: AbortSignal): Promise<readonly FileEntry[]> {
   const entries: FileEntry[] = []
   for (let cursor: string | undefined; ;) {
-    const page = await files.list({ machineId, path }, { limit: 5_000, signal, ...(cursor === undefined ? {} : { cursor }) })
+    const page = await files.list(path, { limit: 5_000, signal, ...(cursor === undefined ? {} : { cursor }) })
     entries.push(...page.entries)
     cursor = page.nextCursor
     if (cursor === undefined || entries.length >= 20_000) return entries
@@ -139,5 +140,13 @@ async function inParallel<T, R>(items: readonly T[], run: (item: T) => Promise<R
   throw failure.error
 }
 
-/** Equal for the same files in the same state. */
-export const versionsOf = (sources: readonly IdleSource[]): readonly FileVersion[] => sources.map(({ version }) => version)
+/** The same files as they were at an earlier snapshot. When one of them was replaced, all are closed. */
+export async function sourcesAt(sources: readonly IdleSource[], known: readonly FileSnapshot[]): Promise<readonly IdleSource[]> {
+  try {
+    if (sources.length !== known.length) throw new MachineIoError('stale-version', 'The files of this trajectory changed after it was opened.')
+    return await inParallel(sources.map((source, index) => ({ source, known: known[index]! })), async ({ source, known }) => await source.at(known))
+  } catch (error) {
+    await Promise.all(sources.map(async source => { await source.close() }))
+    throw error
+  }
+}

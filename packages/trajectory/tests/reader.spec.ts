@@ -240,10 +240,10 @@ describe.skipIf(!existsSync(join(dist, 'worker.mjs')))('built package', () => {
     for (const file of ['index.mjs', 'worker.mjs']) await cp(join(dist, file), join(folder, file))
     // A plain Node process, because Vitest would resolve the import itself.
     const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '--eval', `
-      const { openTrajectory, summarizeStructure } = await import(process.argv[1]), bytes = await (await import('node:fs/promises')).readFile(process.argv[2])
+      const { openTrajectory } = await import(process.argv[1]), bytes = await (await import('node:fs/promises')).readFile(process.argv[2])
       const source = { name: 'Run.dump.gz', size: bytes.length, version: '', read: async (at, length) => bytes.subarray(at, at + length), async *stream({ start = 0, end } = {}) { yield bytes.subarray(start, end) }, async close() {} }
       const reader = await openTrajectory([source]), frame = await reader.frame(4)
-      console.log(frame.step, (await summarizeStructure(reader.header.topology, frame)).atomCount)
+      console.log(frame.step, reader.header.topology.atomCount)
       await reader.close()`, pathToFileURL(join(folder, 'index.mjs')).href, join(folder, 'Run.dump.gz')])
     // Idle threads do not hold the process open: it ended by itself.
     expect(stdout).toBe('400 20\n')

@@ -3,15 +3,14 @@
 Opens LAMMPS, VASP and DeePMD structures and trajectories from any `ByteSource`, compressed or not, and serves frames in any order. It knows nothing about SSH, the DOM or rendering.
 
 ```ts
-import { openTrajectory, summarizeStructure } from '@dsh-slop/trajectory'
+import { openTrajectory } from '@dsh-slop/trajectory'
 
 const reader = await openTrajectory(sources) // resolves once frame 0 is parsed
 const last = await reader.frame(120, signal) // waits until indexing gets there
-await summarizeStructure(reader.header.topology, last, { lengthUnit: reader.header.lengthUnit })
 await reader.close()
 ```
 
-`createTrajectoryOpener(limits)` gives the same functions with their own threads and memory limits.
+`createTrajectoryOpener(limits)` gives the same function with its own threads and memory limits.
 
 ## What to pass
 
@@ -80,14 +79,6 @@ A frame's text must fit in memory while it is decoded: about 13 MB for 300,000 a
 The inflater is part of this package. Node's zlib does not expose the bit positions a checkpoint needs, and a native addon or WebAssembly library would be another file to ship. It is about three times slower than zlib, yet the first pass still gets through about 100 MB of compressed file per second on an M-series Mac.
 
 `dist/index.mjs` starts `dist/worker.mjs` from its own folder. Do not bundle this package into another file; install it next to the code that uses it.
-
-## Structure summary
-
-`summarizeStructure` returns atom counts per species, cell lengths, angles and volume, density, and the smallest interatomic distance with its two atoms. It reports measurements and does not judge them.
-
-- The distance is exact for skewed, partly periodic and very small cells. Periodic images count, including an atom's own (`ownImage`).
-- When several pairs are equally close, one of them is named, always the same one for the same frame.
-- Density is left out when an element is unknown, there is no cell volume, or `lengthUnit` is `unknown`. Pass `lengthUnit` from the header: the topology and frame alone do not say it. For a slab or a molecule it is still the mass over the whole cell.
 
 ## Benchmark
 

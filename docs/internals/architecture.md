@@ -70,7 +70,7 @@ The complete model-facing surface is fifteen tools:
 | Queue | `slop_queue_list` | Query ledger items |
 | Queue | `slop_queue_get` | Read one item and observations |
 | Queue | `slop_queue_update` | Patch, check now, subscribe, or unsubscribe |
-| Workbench | `slop_structure_view` | Measure one frame of a structure or trajectory on a Machine and show it in Chat |
+| Workbench | `slop_structure_view` | Show one frame of a structure or trajectory, on a Machine or in the Session's workspace, in Chat |
 
 These fifteen tools form the Base surface. Enabling the optional Queue webhook extension adds `slop_queue_prepare` and corresponding runtime prompt guidance; disabling it removes both. This tool prepares a scoped reporting helper before native submission and never submits work. The extension's dedicated loopback HTTP receiver and managed connector are separate from the browser server and optional to Queue Base.
 

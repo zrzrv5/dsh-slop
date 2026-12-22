@@ -11,6 +11,13 @@ export interface MachinePath {
   readonly path: string
 }
 
+/** A file on the Host itself, inside the workspace of one DSH Session. Read only, and never outside that workspace. */
+export interface HostPath {
+  readonly sessionId: string
+  /** Absolute path. */
+  readonly path: string
+}
+
 export type MachineIoErrorCode =
   | 'not-connected' // No ready SSH connection. The UI offers sign-in through the existing Machine flow.
   | 'busy' // Connected, but no further session is allowed right now. Closing a terminal or waiting may help.
@@ -90,7 +97,8 @@ export interface TextFile {
 export interface MachineFiles {
   home(machineId: string, signal?: AbortSignal): Promise<string>
   list(target: MachinePath, options?: { readonly cursor?: string; readonly limit?: number; readonly signal?: AbortSignal }): Promise<DirectoryPage>
-  stat(target: MachinePath, signal?: AbortSignal): Promise<FileStat>
+  /** `brief` is for checks that repeat by themselves: they never keep a session open for later use. */
+  stat(target: MachinePath, signal?: AbortSignal, options?: { readonly brief?: boolean }): Promise<FileStat>
   open(target: MachinePath, signal?: AbortSignal): Promise<ByteSource>
   /** Fails with `too-large` or, for bytes that are not valid UTF-8, `unsupported`. */
   readText(target: MachinePath, options?: { readonly maxBytes?: number; readonly signal?: AbortSignal }): Promise<TextFile>

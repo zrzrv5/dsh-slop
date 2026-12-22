@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-import { access, mkdir, readlink, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { access, cp, mkdir, readlink, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { runPackageManager } from './package-manager.mjs'
+import { verifyNotices } from './third-party-notices.mjs'
 import { realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -101,6 +102,9 @@ try {
   const executionEntry = resolveDeployedPackage(pluginEntry, '@dsh-slop/execution')
   resolveDeployedPackage(executionEntry, '@dsh-slop/operations')
   await assertPortableSymlinks(stageDirectory)
+
+  await verifyNotices(join(root, 'packages'), await readdir(join(root, 'packages')))
+  for (const file of ['LICENSE', 'THIRD_PARTY_NOTICES.md']) await cp(join(root, file), join(stageDirectory, file))
 
   const manifest = {
     artifact: artifactName,

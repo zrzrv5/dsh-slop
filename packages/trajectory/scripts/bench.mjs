@@ -68,7 +68,7 @@ async function run(paths) {
   const opener = createTrajectoryOpener({ frameCacheBytes: 0 }), start = performance.now(), reader = await opener.open(sources)
   const { topology } = reader.header
   console.log(`${paths.map(path => basename(path)).join(' + ')}: ${mib(size)}, ${topology.atomCount} atoms`)
-  const frame = await reader.frame(0)
+  await reader.frame(0)
   console.log(`  first frame      ${ms(performance.now() - start)}`)
   await new Promise(resolve => {
     const check = ({ complete, failure }) => { if (complete || failure) resolve() }
@@ -85,10 +85,6 @@ async function run(paths) {
   console.log(`  random seek      ${spread(seeks)}`)
   const count = Math.min(frames, 120), [all] = await timed(() => Promise.all(Array.from({ length: count }, (_, i) => reader.frame(i))))
   console.log(`  read in parallel ${ms(all / count)} per frame, ${count} frames`)
-  const summaries = []
-  let summary
-  for (let i = 0; i < 5; i++) { const [time, result] = await timed(() => opener.summarizeStructure(topology, frame)); summaries.push(time); summary = result }
-  console.log(`  summary          ${spread(summaries)}; closest pair ${summary.minimumDistance?.distance.toFixed(4)}`)
   console.log(`  memory           ${mib(process.memoryUsage().rss - before)} more than at start; ${mib(read - indexed)} read again after indexing`)
   await reader.close()
   await opener.close()

@@ -300,7 +300,7 @@ requirements:
       receipts: []
 
   - id: SLOP-WORKBENCH-STRUCTURES
-    title: Workbench shows structures and trajectories from connected Machines and reports only what it measured
+    title: Workbench shows structures and trajectories from connected Machines and the Session's workspace, also while a job writes them, and never judges them
     owner_package: "@dsh-slop/workbench"
     status: source-complete
     implementation:
@@ -308,6 +308,8 @@ requirements:
         symbol: Trajectories
       - file: packages/workbench/src/host/structure-tool.ts
         symbol: registerStructureTool
+      - file: packages/workbench/src/host/host-files.ts
+        symbol: HostFiles
       - file: packages/workbench/src/client/trajectory/link.ts
         symbol: HostTrajectory
     public_contracts:
@@ -324,13 +326,17 @@ requirements:
       - file: packages/workbench/tests/trajectory.spec.ts
         title: holds a session only while it is read, and opens the same version again
       - file: packages/workbench/tests/trajectory.spec.ts
-        title: measures one frame and keeps file versions from the model
+        title: says what the file states about one frame, and keeps the rest from the model
+      - file: packages/workbench/tests/trajectory.spec.ts
+        title: goes on with what was opened, and never beyond it
+      - file: packages/workbench/tests/host-files.spec.ts
+        title: refuses everything else
       - file: packages/workbench/tests/viewer.spec.ts
         title: says that the file changed instead of mixing two versions
       - file: packages/workbench/tests/viewer.spec.ts
         title: goes on reading where a lost Machine connection stopped it
       - file: packages/workbench/tests/viewer.spec.ts
-        title: shows the numbers of the tool result
+        title: opens the content that a card was made from, or says that it is gone
     real_system_evidence:
       required: true
       owner: release-engineering

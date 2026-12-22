@@ -38,6 +38,7 @@ try {
   for (const name of ['ssh2', 'asn1', 'bcrypt-pbkdf', 'safer-buffer', 'tweetnacl']) {
     assert(archivePaths.includes(`package/node_modules/${name}/LICENSE`), `${name} license must remain in the plugin`)
   }
+  assert(archivePaths.includes('package/THIRD_PARTY_NOTICES.md'), 'Licences of bundled packages must be in the plugin')
   // A harmless pre-existing dependency exercises profile preservation without
   // introducing a provider or account into the test.
   run(process.execPath, [cli, 'plugin', '--profile', 'web', 'add', 'is-number@7.0.0'])
@@ -128,6 +129,15 @@ export function apply(ctx) {
   // Run Node's actual ESM/CommonJS loader against the installed archive. Test
   // bundlers can otherwise hide named-export incompatibilities in SSH clients.
   run(process.execPath, ['--input-type=module', '-e', 'await import(process.argv[1])', pathToFileURL(join(installed, 'node_modules/@dsh-slop/execution/dist/index.js')).href])
+  // The reader starts its worker from a file beside it.
+  const poscar = 'cell\n1\n4 0 0\n0 4 0\n0 0 4\nMg O\n1 1\nDirect\n0 0 0\n0.5 0.5 0.5\n'
+  assert.equal(run(process.execPath, ['--input-type=module', '-e', `
+    const { createTrajectoryOpener } = await import(process.argv[1]), bytes = Buffer.from(process.argv[2])
+    const opener = createTrajectoryOpener({})
+    const reader = await opener.open([{ name: 'POSCAR', size: bytes.length, version: 'v', async *stream({ start = 0, end = bytes.length } = {}) { yield bytes.subarray(start, end) }, read: async (offset, length) => bytes.subarray(offset, offset + length), close: async () => {} }])
+    process.stdout.write(String((await reader.frame(0)).positions.length))
+    process.exit(0)
+  `, pathToFileURL(join(installed, 'node_modules/@dsh-slop/trajectory/dist/index.mjs')).href, poscar], { timeout: 20_000 }), '6', 'The packed trajectory worker must read a structure')
   const bootstrap = await fetch(`${origin}/dsh-slop/browser-bootstrap`, { headers: { cookie }, signal: AbortSignal.timeout(5000) })
   assert.equal(bootstrap.status, 200)
   const boot = await bootstrap.json()

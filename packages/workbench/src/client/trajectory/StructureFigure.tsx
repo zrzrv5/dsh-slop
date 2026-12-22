@@ -1,23 +1,27 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { Button, FileTypeIcon } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, IconFolderOpenOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ViewerState } from '@dsh-slop/trajectory-ui'
-import type { StructureView } from '../../structure.ts'
+import type { StructureCard, StructureView } from '../../structure.ts'
+import type { TrajectoryRequest } from '../../protocol.ts'
 import type { WorkbenchTranslate } from '../locales.ts'
-import { ConnectionNotice, Notice } from '../Notice.tsx'
+import { Notice, type SignIn } from '../Notice.tsx'
 import { displayName } from '../paths.ts'
 import { useStore } from '../store.ts'
 import css from '../workbench.module.css'
 import type {} from './structure-card.ts'
 import type { TrajectoryLink } from './link.ts'
-import { useResume, useViewer, type TrajectoryFace } from './MachineTrajectory.tsx'
+import { Blocked, useResume, useViewer, type TrajectoryFace } from './MachineTrajectory.tsx'
 import { connectionFailure, OpenTrajectory, sourceOf, structureName, type ViewerTabParams } from './open-trajectory.ts'
 
 export interface StructureFace extends Omit<TrajectoryFace, 'viewers'> {
   readonly link: TrajectoryLink
+  /** The Session on screen. A card without a Machine reads that Session's workspace. */
+  readonly sessionId: string
   readonly openViewer: (params: ViewerTabParams) => void
-  /** Absent while the files tab is off. */
-  readonly openFolder?: (machineId: string, folder: string) => void
+  /** Absent while the files tab for Machines is off. */
+  readonly openMachineFolder?: (machineId: string, folder: string) => void
+  readonly openHostFolder: (folder: string) => void
 }
 
 type Props = PropsRuntime<'conversation.chat.node', 'slop-structure'> & PropsLocale<'slopWorkbench'> & StructureFace
@@ -28,111 +32,106 @@ const FAR = '2000px'
 /** A card that only scrolls past reads nothing. */
 const SETTLE_MS = 250
 
-/** A structure in Chat: its picture, what was measured, and the ways to its folder and to the full viewer. */
-export function StructureFigure({ t, node, link, openViewer, openFolder, loadViewer, viewerLocale, useInput, inputActions, ...face }: Props): ReactNode {
-  const { view, versions } = node.data
+/** A structure in Chat: its picture, how many atoms of each type, and the ways to the full viewer and to its folder. */
+export function StructureFigure({ t, node, link, sessionId, openViewer, openMachineFolder, openHostFolder, loadViewer, viewerLocale, useInput, inputActions, ...face }: Props): ReactNode {
+  const card = node.data
   const input = useInput(value => value)
-  const box = useRef<HTMLDivElement>(null), picture = useRef<HTMLDivElement>(null)
-  const [height, setHeight] = useState<number>()
-  const release = useCallback(() => { setHeight(picture.current?.offsetHeight) }, [])
-  const near = useNear(box, release)
+  const box = useRef<HTMLDivElement>(null)
+  const near = useNear(box)
+  useChatHeight(box)
   const viewer = useViewer(loadViewer, near)
-  const trajectory = useMemo(() => near ? new OpenTrajectory(view, link) : undefined, [near, view, link])
+  const files = useMemo(() => requestOf(card, sessionId), [card, sessionId])
+  const trajectory = useMemo(() => near ? new OpenTrajectory(files, link, card.snapshot) : undefined, [near, files, link, card])
   useEffect(() => {
     void trajectory?.load()
     return () => { trajectory?.close() }
   }, [trajectory])
 
-  const params: ViewerTabParams = { machineId: view.machineId, machineName: view.machineName, path: view.path, ...(view.parts === undefined ? {} : { parts: view.parts }), ...(view.elements === undefined ? {} : { elements: view.elements }) }
+  const openFolder = card.machine === undefined ? openHostFolder : openMachineFolder === undefined ? undefined : (folder: string) => { openMachineFolder(card.machine!.id, folder) }
+  const actions = <FolderButton t={t} card={card} open={openFolder} />
   return (
     <article ref={box} className={css.card} data-slop-structure={near ? 'near' : 'far'}>
-      <div ref={picture} style={near || height === undefined ? undefined : { height }}>
-        {viewer.failed && <Notice alert title={t('view.unavailable')} actions={<Button size="sm" variant="outline" onClick={viewer.retry}>{t('retry')}</Button>} />}
-        {trajectory === undefined || viewer.module === undefined
-          ? !viewer.failed && height === undefined && <div className={css.cardSpace} />
-          : <Picture t={t} trajectory={trajectory} module={viewer.module} view={view} versions={versions} locale={viewerLocale()} face={face} signIn={{ input, actions: inputActions }}
-            onOpen={state => { openViewer({ ...params, view: state }) }} />}
-      </div>
-      <Measured t={t} view={view} openFolder={openFolder} />
+      {viewer.failed
+        ? <div className={css.cardNotice}><Notice alert title={t('view.unavailable')} actions={<Button size="sm" variant="outline" onClick={viewer.retry}>{t('retry')}</Button>} /></div>
+        : trajectory === undefined || viewer.module === undefined
+          ? <Resting card={card} summary={<Counts t={t} atoms={card.view.atomCount} types={card.view.types} />} actions={actions} />
+          : <Picture t={t} trajectory={trajectory} module={viewer.module} card={card} actions={actions} locale={viewerLocale()} face={face} signIn={{ input, actions: inputActions }}
+            onOpen={view => { openViewer({ ...files, ...(card.machine === undefined ? {} : { machineName: card.machine.name }), view }) }} />}
     </article>
   )
 }
 
-function Picture({ t, trajectory, module, view, versions, locale, face, signIn, onOpen }: {
+function requestOf({ machine, view: { path }, parts, elements }: StructureCard, sessionId: string): TrajectoryRequest {
+  return { ...(machine === undefined ? { sessionId } : { machineId: machine.id }), path, ...(parts === undefined ? {} : { parts }), ...(elements === undefined ? {} : { elements }) }
+}
+
+/** The card before its picture is there, in the same size. */
+function Resting({ card, summary, actions }: { readonly card: StructureCard; readonly summary: ReactNode; readonly actions: ReactNode }): ReactNode {
+  return <>
+    <div className={css.cardSpace} />
+    <div className={css.cardText}><div><p>{card.caption ?? structureName(card.view.path)}</p>{summary}</div>{actions}</div>
+  </>
+}
+
+function Picture({ t, trajectory, module, card, actions, locale, face, signIn, onOpen }: {
   readonly t: WorkbenchTranslate
   readonly trajectory: OpenTrajectory
   readonly module: NonNullable<ReturnType<typeof useViewer>['module']>
-  readonly view: StructureView
-  readonly versions: readonly string[]
+  readonly card: StructureCard
+  readonly actions: ReactNode
   readonly locale: ReturnType<TrajectoryFace['viewerLocale']>
   readonly face: Pick<TrajectoryFace, 'machines' | 'followMachines'>
-  readonly signIn: Parameters<typeof ConnectionNotice>[0]['signIn']
+  readonly signIn: SignIn
   readonly onOpen: (state: ViewerState) => void
 }): ReactNode {
+  const { view, machine, caption } = card, name = structureName(view.path)
   const state = useStore(trajectory.state)
-  useResume(trajectory, view.machineId, face)
-  const connection = state.phase === 'failed' ? connectionFailure(state) : undefined
+  useResume(trajectory, machine?.id, face)
+  const blocked = state.phase === 'failed' ? connectionFailure(state) : undefined
   const { TrajectoryFigure, createAtomView } = module
   const reload = (): void => { void trajectory.load() }
-  const replaced = state.phase === 'ready' && (state.changed || JSON.stringify(state.client.versions) !== JSON.stringify(versions))
+  if (blocked !== undefined) return (
+    <div className={css.cardNotice}>
+      <p className={css.cardTitle}>{caption ?? name}</p>
+      <Blocked t={t} failure={blocked} machine={machine} signIn={signIn} onRetry={reload} />
+    </div>
+  )
+  // The counts belong to the picture: after a replacement they come from the new file.
+  const now = state.phase === 'ready' && state.replaced ? state.client.header.topology : undefined
+  const summary = now === undefined ? <Counts t={t} atoms={view.atomCount} types={view.types} /> : <Counts t={t} atoms={now.atomCount} types={countTypes(now)} />
   return <>
-    {connection === undefined
-      ? <TrajectoryFigure source={sourceOf(state)} name={structureName(view.path)} machine={view.machineName} frame={view.frame - 1} {...(view.caption === undefined ? {} : { caption: view.caption })}
-        createAtomView={createAtomView} locale={locale} onRetry={reload} onOpenInSidebar={onOpen} />
-      : <div className={css.cardNotice}>
-        <p className={css.cardTitle}>{view.caption ?? structureName(view.path)}</p>
-        <ConnectionNotice key={connection.code} t={t} failure={connection} machine={{ id: view.machineId, name: view.machineName }} signIn={signIn} onRetry={reload} />
-      </div>}
-    {replaced && <p className={css.cardChanged} role="status">
-      <span>{t(state.changed ? 'card.changed.open' : 'card.changed')}</span>
+    <TrajectoryFigure source={sourceOf(state)} name={name} frame={view.frame - 1} {...(caption === undefined ? {} : { caption })} summary={summary} actions={actions}
+      createAtomView={createAtomView} locale={locale} onRetry={reload} onOpenInSidebar={onOpen} />
+    {state.phase === 'ready' && (state.changed || state.replaced) && <p className={css.cardChanged} role="status">
+      <span>{t(state.changed ? 'card.changed' : 'card.replaced')}</span>
       {state.changed && <button type="button" className={css.link} onClick={reload}>{t('view.reload')}</button>}
     </p>}
   </>
 }
 
-const SUBSCRIPT = '₀₁₂₃₄₅₆₇₈₉'
-/** `Cu₁₂₈O₆₄`, or `Cu 128, 2 64` when a label is not an element. */
-export function formulaOf(composition: StructureView['composition']): string {
-  return composition.every(({ element, label }) => element !== undefined && element === label)
-    ? composition.map(({ label, count }) => `${label}${count === 1 ? '' : String(count).replaceAll(/\d/gu, digit => SUBSCRIPT[Number(digit)]!)}`).join('')
-    : composition.map(({ label, count }) => `${label} ${count.toLocaleString('en')}`).join(', ')
+export function countTypes({ species, types }: { readonly species: readonly { readonly label: string }[]; readonly types: Uint16Array }): StructureView['types'] {
+  const counts = species.map(() => 0)
+  for (const type of types) counts[type]!++
+  return species.flatMap(({ label }, type) => counts[type] === 0 ? [] : [{ label, count: counts[type]! }])
 }
 
-const trim = (value: number, digits: number): string => String(Number(value.toFixed(digits)))
-
-/** The numbers that the Agent got, in its order. */
-export function facts(t: WorkbenchTranslate, view: StructureView): readonly { readonly id: string; readonly label: string; readonly value: string; readonly note?: string }[] {
-  const { cell, density, minimumDistance: closest, lengthUnit, frames, notices } = view
-  const unit = lengthUnit === 'angstrom' ? ' Å' : ''
-  const straight = cell?.angles === undefined || cell.angles.every(angle => Math.abs(angle - 90) < 0.005)
-  const [a, b] = closest?.atoms ?? []
-  return [
-    { id: 'atoms', label: t('card.atoms'), value: view.atomCount.toLocaleString('en') },
-    { id: 'composition', label: t('card.composition'), value: formulaOf(view.composition) },
-    ...cell === undefined ? [] : [{ id: 'cell', label: t('card.cell'), value: `${cell.lengths.map(length => trim(length, 3)).join(' × ')}${unit}`, ...(straight ? {} : { note: cell.angles!.map(angle => `${trim(angle, 2)}°`).join(' ') }) }],
-    ...density === undefined ? [] : [{ id: 'density', label: t('card.density'), value: `${trim(density, 3)} g/cm³` }],
-    ...closest === undefined || a === undefined ? [] : [{
-      id: 'closest', label: t('card.closest'), value: `${trim(closest.distance, 3)}${unit}`,
-      note: closest.ownImage || b === undefined ? t('card.closest.image', { atom: `${a.label} ${a.id}` }) : `${a.label} ${a.id} – ${b.label} ${b.id}`,
-    }],
-    ...view.step === undefined && view.frame === 1 && frames.found === 1 ? [] : [{
-      id: 'frame', label: t('card.frame'), value: view.frame.toLocaleString('en'), ...(view.step === undefined ? {} : { note: t('card.step', { step: view.step.toLocaleString('en') }) }),
-    }],
-    ...notices.some(({ code }) => code === 'truncated') ? [{ id: 'truncated', label: t('card.note'), value: '', note: t('card.truncated') }] : [],
-    ...notices.some(({ code }) => code === 'assumed-units') ? [{ id: 'units', label: t('card.note'), value: '', note: t('card.units') }] : [],
-  ]
+/** One row. Types that find no room are cut whole; the viewer lists all of them. */
+function Counts({ t, atoms, types }: { readonly t: WorkbenchTranslate; readonly atoms: number; readonly types: StructureView['types'] }): ReactNode {
+  return <span className={css.counts}>
+    <span>{t(atoms === 1 ? 'card.atom' : 'card.atoms', { count: atoms.toLocaleString('en') })}</span>
+    {types.map(({ label, count }) => <span key={label}>{label} {count.toLocaleString('en')}</span>)}
+  </span>
 }
 
-function Measured({ t, view, openFolder }: { readonly t: WorkbenchTranslate; readonly view: StructureView; readonly openFolder: StructureFace['openFolder'] }): ReactNode {
-  const folder = displayName(view.folder), path = <><FileTypeIcon kind="folder" size={14} className={css.titleIcon} /><span><bdi>{folder}</bdi></span></>
-  return <>
-    <dl className={css.facts}>
-      {facts(t, view).map(({ id, label, value, note }) => <div key={id}><dt>{label}</dt><dd>{value}{note !== undefined && <small>{note}</small>}</dd></div>)}
-    </dl>
-    {openFolder === undefined
-      ? <p className={css.folder}>{path}</p>
-      : <button type="button" className={css.folder} title={folder} aria-label={t('card.folder', { folder, machine: view.machineName })} onClick={() => { openFolder(view.machineId, view.folder) }}>{path}</button>}
-  </>
+function FolderButton({ t, card: { folder, machine }, open }: { readonly t: WorkbenchTranslate; readonly card: StructureCard; readonly open: ((folder: string) => void) | undefined }): ReactNode {
+  const place = { folder: displayName(folder), machine: machine?.name ?? t('host') }
+  if (open === undefined) return null
+  const label = t('card.folder', place)
+  return (
+    <Tooltip label={label} side="top" align="end" delayMs={300} portal maxWidth={320}>
+      <button type="button" className={css.cardAction} aria-label={label} onClick={() => { open(folder) }}><IconFolderOpenOutlineRegular size={16} /></button>
+    </Tooltip>
+  )
 }
 
 /** What scrolls an element. An observer's margin counts only from the scroller itself. */
@@ -141,8 +140,19 @@ function scrollerOf(element: HTMLElement): HTMLElement | null {
   return null
 }
 
+/** Tells the styles how much of the Chat is visible, for example above a keyboard. */
+function useChatHeight(box: { readonly current: HTMLElement | null }): void {
+  useEffect(() => {
+    const element = box.current!, scroller = scrollerOf(element)
+    if (scroller === null) return
+    const observer = new ResizeObserver(() => { element.style.setProperty('--slop-chat-height', `${scroller.clientHeight}px`) })
+    observer.observe(scroller)
+    return () => { observer.disconnect() }
+  }, [box])
+}
+
 /** True once an element rests near the screen, until it is far away. */
-function useNear(box: { readonly current: HTMLElement | null }, onFar: () => void): boolean {
+function useNear(box: { readonly current: HTMLElement | null }): boolean {
   const [near, setNear] = useState(false)
   useEffect(() => {
     const element = box.current!, root = scrollerOf(element)
@@ -151,14 +161,10 @@ function useNear(box: { readonly current: HTMLElement | null }, onFar: () => voi
       clearTimeout(timer)
       if (entries.at(-1)!.isIntersecting) timer = setTimeout(() => { setNear(true) }, SETTLE_MS)
     }, { root, rootMargin: `${NEAR} 0px` })
-    const leave = new IntersectionObserver(entries => {
-      if (entries.at(-1)!.isIntersecting) return
-      onFar()
-      setNear(false)
-    }, { root, rootMargin: `${FAR} 0px` })
+    const leave = new IntersectionObserver(entries => { if (!entries.at(-1)!.isIntersecting) setNear(false) }, { root, rootMargin: `${FAR} 0px` })
     arrive.observe(element)
     leave.observe(element)
     return () => { clearTimeout(timer); arrive.disconnect(); leave.disconnect() }
-  }, [box, onFar])
+  }, [box])
   return near
 }

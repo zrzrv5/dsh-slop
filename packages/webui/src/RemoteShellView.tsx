@@ -53,10 +53,13 @@ export function RemoteShellView({ block, inspect }: Pick<ToolCallViewProps, 'blo
   const status = !model.settled && connection?.connection.state === 'blocked' ? 'Waiting for Machine access' : model.status
   const machine = connection?.machineLabel
     ?? model.machineName ?? model.machineId ?? 'Machine'
+  const result = `${status}${model.duration === undefined ? '' : ` · ${(model.duration / 1000).toFixed(1)}s`}${model.exitCode === undefined ? '' : ` · exit ${model.exitCode}`}`
+  // A narrow Chat leaves room for one word beside the command.
+  const brief = status === 'Failed' && model.exitCode !== undefined ? `exit ${model.exitCode}` : status
   return <article className={styles['slop-remote-shell']} aria-label={`Remote shell · ${machine}`}>
     <DisclosureRow title={`Remote shell · ${machine}`} open={open} expandable onToggle={() => setOpen(!open)} expandOnRowClick keepContentWhenOpen
       icon={<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.25" aria-hidden="true"><path d="m3 4 4 4-4 4m6 0h4" /></svg>}
-      collapsedContent={<><i className={cards.dot} /><span className={styles['slop-shell-summary']}><code title={model.command} className={styles['slop-shell-preview']}>{model.command ?? (model.preparing ? 'Preparing remote shell…' : 'Machine discovery request')}</code><span className={styles[`slop-chat-${model.tone}`]}>{status}{model.duration === undefined ? '' : ` · ${(model.duration / 1000).toFixed(1)}s`}{model.exitCode === undefined ? '' : ` · exit ${model.exitCode}`}</span></span></>}>
+      collapsedContent={<><i className={cards.dot} /><span className={styles['slop-shell-summary']}><code title={model.command} className={styles['slop-shell-preview']}>{model.command ?? (model.preparing ? 'Preparing remote shell…' : 'Machine discovery request')}</code><span className={styles[`slop-chat-${model.tone}`]}><span className={styles['slop-shell-wide']}>{result}</span><span className={styles['slop-shell-brief']}>{brief}</span></span></span></>}>
     <ChatCard>
     {model.workdir === undefined ? null : <div className={styles['slop-shell-workdir']}>{model.workdir}</div>}
     {model.command === undefined ? <div className={styles['slop-shell-workdir']}>{model.preparing ? 'Preparing command arguments…' : 'Machine discovery request'}</div> : <pre className={styles['slop-shell-command']}><code>{model.command}</code></pre>}

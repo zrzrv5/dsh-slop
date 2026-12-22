@@ -49,12 +49,14 @@ Open documents belong to their tab, not to the visible component, so hiding a ta
 A page opens trajectories over one WebSocket with the same admission as the other routes. Separate HTTP requests would share the browser's six connections with DSH.
 
 - The Host opens the files through `MachineFiles` and keeps one reader for everybody who asks for the same files in the same version. A reader closes ten seconds after its last viewer. All readers share one cache of 256 MB for file bytes and one of 96 MB for frames.
-- A file holds an SSH session only while it is read and for five seconds after. The next read opens it again and refuses another version of it.
+- A file holds an SSH session only while it is read and for five seconds after. The next read opens it again and refuses a file that was replaced, shortened or rewritten.
 - Frames up to 20,000 atoms travel as float32, larger ones on a 16-bit grid. A page that reads slowly gets fewer frames, not a queue. Requests that the page no longer needs are cancelled.
-- A lost connection keeps loaded frames usable. The page reconnects by itself and continues in the same version. If the files changed, it says so, keeps what it has, and loads the new version only when asked. Growth counts as a change. It is noticed when the file is opened again, not while everything needed is in memory.
+- A lost connection keeps loaded frames usable. The page reconnects by itself and continues in the same version. If the files were replaced, it says so, keeps what it has, and loads the new version only when asked.
+- A running job appends to its dump, so growth is normal. What was opened is a snapshot: its size and a digest of its first 4 KiB and last 64 KiB. A longer file with the same digest is read up to the old size, and the viewer offers the new frames. Growth is noticed when a file is opened again, and by a check once a minute while its viewer is visible. The check asks for attributes only, uses a free session and gives it back at once. Replacing a file by a longer one with the same beginning and the same bytes at the old end looks like growth; that is right for a job whose dump is copied over again and again. Image folders and DeePMD systems keep no digest, so there every change counts as a replacement, and sets of more than 100 files are not checked.
+- A last frame that is still being written is left out. That is a routine notice, not a damaged file.
 - A path can be one file, a folder with NEB images (`00`, `01`, …; `CONTCAR` before `POSCAR`) or a DeePMD system. Restart parts are ordered by their first step.
 
-Only files on saved Machines can be opened, because the contract's `MachinePath` names nothing else.
+A request names a file on a saved Machine (`MachinePath`) or on the Host (`HostPath`). For the Host it carries only the Session's id and a path. The Host asks DSH for that Session's workspace; it never takes one from the browser or from tool arguments, and refuses a Session that is not open. The real path must lie inside the real workspace on every access, so a link that leads out is refused, and only ordinary files are opened, for reading. This works while Machine is off. On the Host a file is opened from Chat only: DSH's own file tree has no entry for the viewer.
 
 ## Viewer
 
@@ -66,11 +68,13 @@ The model gets the screen. One line names the file and its format. Pressing it o
 
 ## Chat
 
-`slop_structure_view` measures one frame and returns the numbers to the Agent as text. The card shows the same numbers. No picture goes to the model and the Host renders nothing. Neither the text nor the card judges the structure.
+`slop_structure_view` shows one frame to the person. The Agent gets what opening the frame gives anyway: atom counts, cell, frames found and routine notices as codes. It computes nothing more; the Agent does its own analysis when it needs numbers. No picture goes to the model and the Host renders nothing. The tool never says that a structure is correct or that somebody looked at it.
 
 The card is a node of its own in the conversation, not a row in `tool.call.toolview`: DSH folds the tool rows of a finished turn, and the card has to stay visible. The tool call keeps its ordinary row.
 
-The card opens its file when it comes near the screen and draws a still image, 160 px high in a narrow Chat and 200 px in a wider one. The host may set another height with `--stv-figure-height`. WebGL starts only when the picture is pressed. In 3D the picture may grow to 45% of the visible height, which an open keyboard reduces, and it shrinks again when 3D stops. Browsers limit live WebGL contexts, so at most one Chat viewer is live and leaving it disposes the context. The card keeps the file versions it was made from and says when a file has changed since.
+The card is a picture, a title and one line with the atom count and the count per type. Icon buttons open the sidebar and the folder; the folder's label names the Machine and path. The picture is 160 px high in a narrow Chat, 200 px in a wider one and 120 px where little height is left, for example above a keyboard. That place is kept while the card loads. In 3D the card may take 45% of the visible Chat, and it shrinks again when 3D stops. One more line appears only when the picture would mislead or is missing: file replaced, unreadable or not connected.
+
+The card opens its file when it comes near the screen and draws a still image. WebGL starts only when the picture is pressed. Browsers limit live WebGL contexts, so at most one Chat viewer is live and leaving it disposes the context. The card keeps the snapshot it was made from, so it shows the same frames when the file has grown.
 
 ## Layouts to support
 

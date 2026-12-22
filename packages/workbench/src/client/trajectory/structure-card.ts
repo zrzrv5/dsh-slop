@@ -14,7 +14,7 @@ declare module '@deepseek-ai/dsh-client-ui-chat/client' {
 /** The card that a finished call of the structure tool left in the session. */
 export function structureCard(meta: unknown): StructureCard | undefined {
   const card = typeof meta === 'object' && meta !== null && CARD_KEY in meta ? meta[CARD_KEY] as Partial<StructureCard> | null : undefined
-  return typeof card?.view?.path === 'string' && Array.isArray(card.versions) ? card as StructureCard : undefined
+  return typeof card?.view?.path === 'string' && Array.isArray(card.snapshot) ? card as StructureCard : undefined
 }
 
 /**

@@ -1,5 +1,5 @@
 /** Shapes shared by the Host routes and the browser. Paths travel in JSON bodies only, because a name may hold bytes that no URL can carry. */
-import type { DirectoryPage, FileStat, FileVersion, MachineIoErrorCode, TextFile, TrajectoryHeader, TrajectoryProgress } from '@dsh-slop/workbench-contract'
+import type { DirectoryPage, FileStat, FileVersion, HostPath, MachineIoErrorCode, MachinePath, TextFile, TrajectoryHeader, TrajectoryProgress } from '@dsh-slop/workbench-contract'
 
 export const WORKBENCH_PATH = '/dsh-slop/workbench'
 
@@ -51,15 +51,28 @@ export const trajectoryProtocol = (nonce: string): string => `dsh-slop.v1.${nonc
 export type ViewerFailureCode = MachineIoErrorCode | 'machine-off'
   | 'unreadable' // Recognised as a trajectory, but its contents do not parse.
   | 'no-frames'
+  | 'outside-workspace' // A Host file that does not belong to the Session's workspace.
 
-export interface TrajectoryRequest extends Target {
+/** Files of a saved Machine, or files on the Host inside a Session's workspace. */
+export type TrajectoryRequest = (MachinePath | HostPath) & {
   readonly parts?: readonly string[]
   readonly elements?: readonly string[]
 }
 
+/** One file as it was when it was opened. Bytes that were added later do not count. */
+export interface FileSnapshot {
+  readonly size: number
+  readonly version: FileVersion
+  /** Digest of its first and last bytes. It tells a file that grew from one that was replaced. */
+  readonly ends?: string
+}
+
 /** `id` names a trajectory and `request` one frame of it; the page chooses both and never uses one twice. */
 export type TrajectoryAsk =
-  | { readonly type: 'open'; readonly id: number; readonly trajectory: TrajectoryRequest }
+  /** With `known`, open the files as they were then or fail with `stale-version`. */
+  | { readonly type: 'open'; readonly id: number; readonly trajectory: TrajectoryRequest; readonly known?: readonly FileSnapshot[] }
+  /** Look whether a file grew or was replaced. Only news is answered. */
+  | { readonly type: 'check'; readonly id: number }
   | { readonly type: 'frame'; readonly id: number; readonly request: number; readonly index: number }
   | { readonly type: 'cancel'; readonly id: number; readonly request: number }
   | { readonly type: 'close'; readonly id: number }
@@ -67,8 +80,10 @@ export type TrajectoryAsk =
 export type TrajectoryNews =
   | { readonly type: 'opening'; readonly id: number; readonly bytesRead: number; readonly bytesTotal: number }
   /** Frame 0 follows as `request` 0 and carries the topology. */
-  | { readonly type: 'opened'; readonly id: number; readonly header: Omit<TrajectoryHeader, 'topology'>; readonly progress: TrajectoryProgress; readonly versions: readonly FileVersion[] }
+  | { readonly type: 'opened'; readonly id: number; readonly header: Omit<TrajectoryHeader, 'topology'>; readonly progress: TrajectoryProgress; readonly snapshot: readonly FileSnapshot[]; readonly grown: boolean }
   | { readonly type: 'progress'; readonly id: number; readonly progress: TrajectoryProgress }
+  /** The files only have more bytes than when they were opened. */
+  | { readonly type: 'grown'; readonly id: number }
   /** Without `request` the whole trajectory is gone. */
   | { readonly type: 'failed'; readonly id: number; readonly request?: number; readonly code: ViewerFailureCode; readonly message: string }
 
