@@ -10,6 +10,8 @@ Profile identity includes the Machine access revision and optional local identit
 
 `MachineTransferService` handles Host↔Machine and Host-relayed Machine↔Machine copies without staging payload files. Remote-to-remote calls use `scp -3`; generated per-call SSH aliases bind each endpoint to its existing app-managed ControlMaster socket, and native PTY output remains available to the Chat presentation layer.
 
+`createMachineIo` provides `MachineFiles` and `MachineTerminals` for the workbench: SFTP files and interactive login shells as extra channels on an already-authenticated connection. It never signs in. See [Remote files and terminals](../../docs/internals/machine.md#remote-files-and-terminals).
+
 This package does not implement schedulers, job submission, monitoring, Artifacts, validation, provenance, transfer orchestration, Workspaces, or scientific analysis. Scheduler commands are ordinary remote shell work directed by the Agent; persistent observation belongs to `@dsh-slop/queue`.
 
 ```sh
