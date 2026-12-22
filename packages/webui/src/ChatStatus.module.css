@@ -53,7 +53,7 @@
 .slop-chat-observation button:disabled { cursor: wait; opacity: .5; }
 .slop-chat-job-evidence { border-top: 1px solid var(--dsw-alias-border-l2); padding-top: 4px; margin-top: 4px; }
 .slop-chat-job-evidence pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 160px; overflow: auto; font-size: 13px; line-height: 20px; }
-.slop-remote-shell { margin: 4px 0; color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 20px; min-width: 0; }
+.slop-remote-shell { color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 20px; min-width: 0; }
 .slop-shell-summary { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .slop-shell-summary > span { flex: none; white-space: nowrap; }
 .slop-shell-preview { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
