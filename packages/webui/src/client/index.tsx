@@ -15,6 +15,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import slopRemote from '@dsh-slop/plugin/remote'
 import { MachineConnectionChatCard, MachineTransferProgressChatCard } from '../ChatPresentationCards.tsx'
+import { en, NAMESPACE, zh, type MachineCardTranslate } from '../machine-card-locales.ts'
+import cardCss from '../MachineCards.module.css'
 import { MachineInfoCard } from '../MachineInfoCard.tsx'
 import { QueueNotice, queueNoticeDefinition } from '../QueueNotice.tsx'
 import {
@@ -28,7 +30,7 @@ import {
   setupMachineChatDefinition,
   setupMachineSubmissionChatDefinition,
 } from '../chat-presentation-definitions.ts'
-import { SlopUiProvider, type SlopRoute } from '../context.tsx'
+import { SlopUiProvider } from '../context.tsx'
 import type { SlopRemoteClient } from '../remote-client.ts'
 import { createSlopStore, useSlopState, type SlopStore } from '../store.ts'
 import { createDshRemoteClient } from './remote-adapter.ts'
@@ -53,14 +55,8 @@ export function register(ctx: ClientContext, name: SlotName, options: Record<str
   ctx.slots.inject(name, () => ctx.slots.register({ name, ...options } as never, component as never))
 }
 
-function withProvider(
-  client: SlopRemoteClient,
-  store: SlopStore,
-  children: ReactNode,
-  route: SlopRoute = { kind: 'machines' },
-): ReactNode {
-  return <SlopUiProvider client={client} store={store} route={route}><MachineHistory store={store}>{children}</MachineHistory></SlopUiProvider>
-}
+type MachineCardNode = 'slop-setup-machine' | 'slop-setup-machine-submission' | 'slop-machine-info' | 'slop-machine-connection' | 'slop-machine-transfer-progress'
+type MachineCardProps<K extends MachineCardNode> = PropsRuntime<'conversation.chat.node', K> & { readonly t: MachineCardTranslate }
 
 /** Register Machine setup/access, Machine Info, and the product settings surfaces. */
 export async function apply(ctx: ClientContext): Promise<() => Promise<void>> {
@@ -78,6 +74,8 @@ export async function apply(ctx: ClientContext): Promise<() => Promise<void>> {
     }
     const runtime = new SlopUiRuntime(ctx, client, store, settings)
 
+    ctx.effect(() => ctx.locale.register(NAMESPACE, 'en', en), 'dsh-slop: Machine cards, English')
+    ctx.effect(() => ctx.locale.register(NAMESPACE, 'zh', zh), 'dsh-slop: Machine cards, Chinese')
     registerSkillReadPresentation(ctx)
     registerShellHistory(ctx, client, store)
     ctx.uiConversation.events.register(setupMachineChatDefinition)
@@ -98,50 +96,16 @@ export async function apply(ctx: ClientContext): Promise<() => Promise<void>> {
       // The command lifecycle stays in history; its business node renders the card.
       () => null,
     )
-    register(ctx, 'conversation.chat.node', { key: 'slop-setup-machine' }, (props: Record<string, unknown>) => {
-      const runtime = props as unknown as PropsRuntime<'conversation.chat.node', 'slop-setup-machine'>
-      return withProvider(client, store, <SetupMachineCard
-        cardId={runtime.node.data.toolCallId}
-        input={runtime.node.data.input}
-        useInput={runtime.useInput}
-        inputActions={runtime.inputActions}
-      />)
-    })
     register(ctx, 'conversation.chat.node', { key: 'slop-queue-notice' }, (props: PropsRuntime<'conversation.chat.node', 'slop-queue-notice'>) => <QueueNotice node={props.node} />)
-    register(ctx, 'conversation.chat.node', { key: 'slop-setup-machine-submission' }, (props: Record<string, unknown>) => {
-      const runtime = props as unknown as PropsRuntime<'conversation.chat.node', 'slop-setup-machine-submission'>
-      return withProvider(client, store, <SetupMachineSubmissionMarker messageId={runtime.node.data.messageId} />)
-    })
-    register(
-      ctx,
-      'conversation.chat.node',
-      { key: 'slop-machine-info' },
-      (props: Record<string, unknown>) => withProvider(
-        client,
-        store,
-        <MachineInfoCard machineInfo={(props as unknown as PropsRuntime<'conversation.chat.node', 'slop-machine-info'>).node.data.machineInfo} />,
-      ),
-    )
-    register(
-      ctx,
-      'conversation.chat.node',
-      { key: 'slop-machine-connection' },
-      (props: Record<string, unknown>) => withProvider(
-        client,
-        store,
-        <MachineConnectionChatCard node={(props as unknown as PropsRuntime<'conversation.chat.node', 'slop-machine-connection'>).node} />,
-      ),
-    )
-    register(
-      ctx,
-      'conversation.chat.node',
-      { key: 'slop-machine-transfer-progress' },
-      (props: Record<string, unknown>) => withProvider(
-        client,
-        store,
-        <MachineTransferProgressChatCard node={(props as unknown as PropsRuntime<'conversation.chat.node', 'slop-machine-transfer-progress'>).node} />,
-      ),
-    )
+    const machineCard = <K extends MachineCardNode>(key: K, render: (props: MachineCardProps<K>) => ReactNode): void => {
+      register(ctx, 'conversation.chat.node', { key, locale: NAMESPACE }, (props: MachineCardProps<K>) =>
+        <SlopUiProvider client={client} store={store}><MachineHistory store={store} t={props.t}>{render(props)}</MachineHistory></SlopUiProvider>)
+    }
+    machineCard('slop-setup-machine', props => <SetupMachineCard cardId={props.node.data.toolCallId} input={props.node.data.input} t={props.t} useInput={props.useInput} inputActions={props.inputActions} />)
+    machineCard('slop-setup-machine-submission', props => <SetupMachineSubmissionMarker messageId={props.node.data.messageId} />)
+    machineCard('slop-machine-info', props => <MachineInfoCard machineInfo={props.node.data.machineInfo} t={props.t} />)
+    machineCard('slop-machine-connection', props => <MachineConnectionChatCard node={props.node} t={props.t} />)
+    machineCard('slop-machine-transfer-progress', props => <MachineTransferProgressChatCard node={props.node} t={props.t} />)
 
     let disposed = false
     return async () => {
@@ -157,9 +121,9 @@ export async function apply(ctx: ClientContext): Promise<() => Promise<void>> {
   }
 }
 
-function MachineHistory({ store, children }: { store: SlopStore; children: ReactNode }): ReactNode {
+function MachineHistory({ store, t, children }: { store: SlopStore; t: MachineCardTranslate; children: ReactNode }): ReactNode {
   const state = useSlopState(store)
-  return <div className="slop-slot-surface">{state.enabled === false ? <small>Machine is disabled · historical record</small> : null}<fieldset disabled={state.enabled === false} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>{children}</fieldset></div>
+  return <div className={cardCss.surface}>{state.enabled === false ? <small>{t('disabled')}</small> : null}<fieldset disabled={state.enabled === false} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>{children}</fieldset></div>
 }
 declare module '@deepseek-ai/cordis' { interface Context { slopUi: SlopUiRuntime } }
 class SlopUiRuntime extends Service {

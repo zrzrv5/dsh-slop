@@ -1,17 +1,22 @@
-import { ChatCard } from './ChatCard.tsx'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ChatNode } from '@deepseek-ai/dsh-client-ui-chat/client'
+import { DisclosureRow, IconCheckCircleOutlineRegular, IconLinkOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { AuthTerminal } from './AuthTerminal.tsx'
+import { ChatCard } from './ChatCard.tsx'
 import { useSlopUi } from './context.tsx'
+import type { MachineCardKey, MachineCardTranslate } from './machine-card-locales.ts'
+import css from './MachineCards.module.css'
 import type { MachineConnectionPresentation, SnapshotProjection } from './types.ts'
-import { Button, Disclosure, Notice, formatDate, formatRelative, humanLabel } from './ui.tsx'
+import { Button } from './ui.tsx'
 
 export interface MachineConnectionChatCardProps {
   readonly node: ChatNode<'slop-machine-connection'>
+  readonly t: MachineCardTranslate
 }
 
 export interface MachineTransferProgressChatCardProps {
   readonly node: ChatNode<'slop-machine-transfer-progress'>
+  readonly t: MachineCardTranslate
 }
 
 const ANSI_CSI = new RegExp(String.raw`\u001B\[[0-?]*[ -/]*[@-~]`, 'gu')
@@ -34,7 +39,7 @@ export function nativeTransferViewport(input: string): string {
 }
 
 /** Live, bounded view of scp's own PTY output; the settled Tool card owns replay. */
-export function MachineTransferProgressChatCard({ node }: MachineTransferProgressChatCardProps): ReactNode {
+export function MachineTransferProgressChatCard({ node, t }: MachineTransferProgressChatCardProps): ReactNode {
   const { client, state } = useSlopUi()
   const [output, setOutput] = useState('')
 
@@ -59,12 +64,12 @@ export function MachineTransferProgressChatCard({ node }: MachineTransferProgres
 
   return <>
     {node.data.machineIds.map(machineId => <MachineConnectionChatCard
-      key={machineId}
-      node={{ ...node, kind: 'slop-machine-connection', data: { machineId, toolCallId: node.data.toolCallId, settled: node.data.settled } } as ChatNode<'slop-machine-connection'>}
+      key={machineId} t={t}
+      node={{ ...node, kind: 'slop-machine-connection', data: { machineId, toolCallId: node.data.toolCallId, settled: node.data.settled, connected: false } } as ChatNode<'slop-machine-connection'>}
     />)}
-    <ChatCard className="slop-transfer-progress" aria-live="polite" aria-label="File transfer progress">
-      <small>scp · transferring through this Host</small>
-      <pre>{output === '' ? 'Waiting for scp output…' : output}</pre>
+    <ChatCard className={css.card} aria-live="polite" aria-label={t('transfer.title')}>
+      <p className={css.head}><span className={css.name}>{t('transfer.title')}</span></p>
+      {output === '' ? <p className={css.text}>{t('transfer.waiting')}</p> : <pre className={css.log}>{output}</pre>}
     </ChatCard>
   </>
 }
@@ -101,56 +106,42 @@ function latestMachineConnection(
   }, undefined)
 }
 
-function challengeLabel(presentation: MachineConnectionPresentation): string {
-  const connection = presentation.connection
-  if (connection.state === 'ready') return 'Machine connected'
-  if (connection.state !== 'blocked') return humanLabel(connection.state)
-  switch (connection.challenge.kind) {
-    case 'host-trust': return connection.challenge.change === 'changed-key' ? 'Host key changed' : 'Host key review'
-    case 'authentication': return 'Authentication required'
-    case 'reconnect': return 'Reconnect required'
-    default: {
-      const exhaustive: never = connection.challenge
-      return exhaustive
+function statusKey(connection: MachineConnectionPresentation['connection']): MachineCardKey {
+  switch (connection.state) {
+    case 'ready': return 'state.connected'
+    case 'blocked': switch (connection.challenge.kind) {
+      case 'host-trust': return connection.challenge.change === 'changed-key' ? 'state.trust.changed' : 'state.trust'
+      case 'authentication': return 'state.signin'
+      case 'reconnect': return 'state.reconnect'
+      default: return connection.challenge satisfies never
     }
+    case 'checking':
+    case 'connecting':
+    case 'disconnecting':
+    case 'disconnected':
+    case 'stale': return `state.${connection.state}`
+    default: return connection satisfies never
   }
 }
 
-function connectionDetail(presentation: MachineConnectionPresentation): ReactNode {
-  const connection = presentation.connection
-  switch (connection.state) {
-    case 'blocked': {
-      const challenge = connection.challenge
-      switch (challenge.kind) {
-        case 'host-trust': return <><p>{connection.reason}</p><dl className="slop-definition-list"><div><dt>Host</dt><dd>{challenge.host} · {challenge.algorithm} · {humanLabel(challenge.change)}</dd></div><div><dt>Exact fingerprint</dt><dd><code>{challenge.fingerprint}</code></dd></div></dl></>
-        case 'authentication': return <><p>{connection.reason}</p><p>Prompt {humanLabel(challenge.authentication.promptState)} · carrier {humanLabel(challenge.authentication.carrierState)} · flow {humanLabel(challenge.authentication.flowState)}</p></>
-        case 'reconnect': return <p>{challenge.reason}</p>
-        default: {
-          const exhaustive: never = challenge
-          return exhaustive
-        }
-      }
-    }
-    case 'ready': return <p>Connection verified at {formatDate(connection.observedAt)}. Lease readiness expires {formatDate(connection.expiresAt)}.</p>
-    case 'stale': return <p>{connection.reason} Last ready {formatRelative(connection.lastReadyAt)}.</p>
-    case 'disconnected': return <p>{connection.reason}</p>
-    case 'checking': return <p>Checking the current Machine access path.</p>
-    case 'connecting': return <p>Opening the declared Machine access path.</p>
-    case 'disconnecting': return <p>Closing the Machine connection.</p>
-    default: {
-      const exhaustive: never = connection
-      return exhaustive
-    }
-  }
+/** One finished or passive state, drawn like a DSH tool row. */
+function ConnectionRow({ name, status, connected, running = false }: { readonly name: string; readonly status: string; readonly connected: boolean; readonly running?: boolean }): ReactNode {
+  return <DisclosureRow
+    icon={connected ? <IconCheckCircleOutlineRegular /> : <IconLinkOutlineRegular />}
+    title={name} open={false} expandable={false} running={running} onToggle={() => {}}
+    collapsedContent={<><i className={css.dot} /><span className={css.summary}>{status}</span></>}
+  />
 }
 
 /** Separate, projection-backed access card. It never renders ordinary Tool JSON. */
-export function MachineConnectionChatCard({ node }: MachineConnectionChatCardProps): ReactNode {
-  const { client, store, state, snapshot, navigate, reload } = useSlopUi()
+export function MachineConnectionChatCard({ node, t }: MachineConnectionChatCardProps): ReactNode {
+  const { client, store, state, snapshot, reload } = useSlopUi()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const [authFlow, setAuthFlow] = useState<ActiveAuthFlow>()
   const [, updateClock] = useState(0)
+  const tRef = useRef(t)
+  tRef.current = t
   const observedPresentationId = useRef<string | undefined>(undefined)
   const automaticAuthenticationAttempt = useRef<string | undefined>(undefined)
   const presentation = latestMachineConnection(snapshot?.machineConnections, node.data)
@@ -195,7 +186,7 @@ export function MachineConnectionChatCard({ node }: MachineConnectionChatCardPro
   const startAuthentication = useCallback(async (): Promise<void> => {
     if (store.getSnapshot().enabled === false || challengeId === undefined || challengeRevision === undefined || presentationId === undefined
       || challengeExpiresAt === undefined || Date.parse(challengeExpiresAt) <= Date.now() || node.data.settled) {
-      setError('The authentication challenge is no longer current.')
+      setError(tRef.current('signin.stale'))
       return
     }
     const requestedChallenge = {
@@ -216,7 +207,7 @@ export function MachineConnectionChatCard({ node }: MachineConnectionChatCardPro
       || result.value.challenge.id !== requestedChallenge.challengeId
       || (returnedRevision !== requestedChallenge.expectedChallengeRevision
         && returnedRevision !== requestedChallenge.expectedChallengeRevision + 1)) {
-      setError('The protected authentication flow does not match this Machine challenge.')
+      setError(tRef.current('signin.mismatch'))
       return
     }
     setAuthFlow({
@@ -234,48 +225,66 @@ export function MachineConnectionChatCard({ node }: MachineConnectionChatCardPro
     void startAuthentication()
   }, [automaticAuthenticationKey, startAuthentication, store])
 
-  if (presentation === undefined && state.enabled === false) return <ChatCard><strong>{node.data.machineName ?? node.data.machineId ?? 'Machine'}</strong><p>Historical connection request. Details remain in the original tool result; Machine operations are disabled.</p></ChatCard>
+  const name = presentation?.machineLabel ?? node.data.machineName
+  if (node.data.settled && node.data.connected) return name === undefined ? null : <ConnectionRow name={name} status={t('state.connected')} connected />
+  if (presentation === undefined && state.enabled === false) return <ConnectionRow name={name ?? 'Machine'} status={t('historical')} connected={false} />
   if (presentation === undefined || !isObservedPresentation) return null
 
-  const run = async (operation: () => Promise<string | undefined>): Promise<void> => {
+  const { connection } = presentation
+  const identity = {
+    'data-slop-presentation': 'machine-connection',
+    'data-presentation-id': presentation.id,
+    'data-presentation-revision': presentation.revision,
+  }
+  if (blocked === undefined) return <div {...identity}>
+    <ConnectionRow name={presentation.machineLabel} status={t(statusKey(connection))} connected={connection.state === 'ready'}
+      running={connection.state === 'checking' || connection.state === 'connecting' || connection.state === 'disconnecting'} />
+    {connection.state === 'stale' || connection.state === 'disconnected' ? <p className={css.reason}>{connection.reason}</p> : null}
+  </div>
+
+  const { challenge } = blocked
+  const actions = new Set(presentation.actions)
+  const answerable = !challengeExpired && !node.data.settled
+  const decideTrust = async (decision: 'trust-once' | 'trust-and-pin' | 'reject'): Promise<void> => {
+    if (challengeRef === undefined || challenge.kind !== 'host-trust') { setError(t('connection.stale')); return }
     setBusy(true)
     setError(undefined)
-    const failure = await operation()
+    const result = await client.call('slop.hostTrust.decide', { ...challengeRef, decision, fingerprint: challenge.fingerprint })
     setBusy(false)
-    if (failure !== undefined) { setError(failure); return }
+    if (!result.ok) { setError(result.error.message); return }
     await reload()
   }
-  const decideTrust = async (decision: 'trust-once' | 'trust-and-pin' | 'reject'): Promise<string | undefined> => {
-    if (challengeRef === undefined || blocked?.challenge.kind !== 'host-trust') return 'The host-key challenge is no longer current.'
-    const result = await client.call('slop.hostTrust.decide', { ...challengeRef, decision, fingerprint: blocked.challenge.fingerprint })
-    return result.ok ? undefined : result.error.message
-  }
-  const actions = new Set(presentation.actions)
-  const authFlowMatchesPresentation = authFlow?.presentationId === presentation.id
-  const activeAuthFlow = state.enabled !== false && authFlow !== undefined
-    && authFlowMatchesPresentation
-    && blocked?.challenge.kind === 'authentication'
-    && authFlow.challengeId === blocked.challengeId
+  const activeAuthFlow = state.enabled !== false && challenge.kind === 'authentication'
+    && authFlow?.presentationId === presentation.id && authFlow.challengeId === blocked.challengeId
     ? authFlow
     : undefined
-  const authenticationCompleted = authFlowMatchesPresentation && presentation.connection.state === 'ready'
-  const visibleError = presentation.connection.state === 'ready' || challengeExpired ? undefined : error
-  return <ChatCard className={`slop-conversation-card slop-conversation-card-${presentation.connection.state}`} data-slop-presentation="machine-connection" data-presentation-id={presentation.id} data-presentation-revision={presentation.revision}>
-    <div className="slop-conversation-card-main">
-      <div className="slop-machine-summary"><strong>{presentation.machineLabel}</strong><span>{challengeLabel(presentation)}</span></div>
-      {challengeExpired ? <p>Sign-in expired. Connect again in this Chat.</p> : connectionDetail(presentation)}
-      {blocked === undefined ? null : <Disclosure title="Connection details"><small>Challenge <code>{blocked.challengeId}</code> · revision {blocked.challengeRevision} · expires {formatDate(blocked.expiresAt)}{presentation.waitingSessionCount > 1 ? ` · ${presentation.waitingSessionCount} Chats waiting` : ''}</small></Disclosure>}
-      {visibleError === undefined ? null : <Notice tone="danger">{visibleError}</Notice>}
-      {blocked === undefined || challengeExpired || node.data.settled ? null : <div className="slop-row-actions">
-        {blocked.challenge.kind === 'host-trust' && actions.has('trust-fingerprint') ? <><Button size="sm" variant="secondary" disabled={busy} onClick={() => { void run(async () => await decideTrust('trust-once')) }}>Trust once</Button><Button size="sm" disabled={busy} onClick={() => { void run(async () => await decideTrust('trust-and-pin')) }}>{busy ? 'Applying…' : 'Trust and pin'}</Button><Button size="sm" variant="ghost" disabled={busy} onClick={() => { void run(async () => await decideTrust('reject')) }}>Reject</Button></> : null}
-        {blocked.challenge.kind === 'authentication' && (actions.has('start-authentication') || actions.has('start-new-flow') || actions.has('retry-carrier')) ? <Button size="sm" variant="secondary" disabled={busy} onClick={() => { void startAuthentication() }}>{busy ? 'Opening…' : 'Open protected sign-in'}</Button> : null}
-        {actions.has('open-machine-settings') ? <Button size="sm" variant="ghost" onClick={() => { navigate({ kind: 'machines', machineId: presentation.machineId }) }}>Open Machine settings</Button> : null}
-      </div>}
-      {authenticationCompleted
-        ? <section className="slop-auth-embedded" aria-label="SSH sign-in"><Notice tone="success">Authentication completed</Notice></section>
-        : activeAuthFlow === undefined || challengeExpired || node.data.settled
-          ? null
-          : <AuthTerminal embedded retainCompletion client={client} authFlowId={activeAuthFlow.authFlowId} carrierFlowId={activeAuthFlow.carrierFlowId} onClose={() => { setAuthFlow(undefined) }} onReady={reload} />}
-    </div>
+  return <ChatCard {...identity} className={css.card}>
+    <p className={css.head}><span className={css.name}>{presentation.machineLabel}</span><i className={css.dot} /><span>{t(challengeExpired ? 'state.expired' : statusKey(connection))}</span></p>
+    {challengeExpired ? <p>{t('connection.expired')}</p>
+      : challenge.kind === 'host-trust' ? <>
+          <p className={challenge.change === 'changed-key' ? css.error : undefined}>{t(challenge.change === 'changed-key' ? 'trust.changed' : 'trust.first')}</p>
+          <p>{challenge.host} · {challenge.algorithm}<br /><code>{challenge.fingerprint}</code></p>
+        </>
+      : challenge.kind === 'reconnect' ? <><p>{challenge.reason}</p><p>{t('connection.reconnect')}</p></>
+      : null}
+    {presentation.waitingSessionCount > 1 ? <p className={css.hint}>{t('connection.waiting', { count: presentation.waitingSessionCount })}</p> : null}
+    {error === undefined || challengeExpired ? null : <p className={css.error} role="alert">{error}</p>}
+    {!answerable ? null
+      : challenge.kind === 'host-trust' && actions.has('trust-fingerprint') ? <div className={css.actions}>
+          <Button size="sm" variant="ghost" className={css.button} disabled={busy} onClick={() => { void decideTrust('reject') }}>{t('trust.reject')}</Button>
+          <Button size="sm" variant="secondary" className={css.button} disabled={busy} onClick={() => { void decideTrust('trust-once') }}>{t('trust.once')}</Button>
+          <Button size="sm" className={css.button} disabled={busy} onClick={() => { void decideTrust('trust-and-pin') }}>{t('trust.pin')}</Button>
+        </div>
+      : activeAuthFlow !== undefined ? <AuthTerminal
+          key={activeAuthFlow.authFlowId} client={client} t={t} authFlowId={activeAuthFlow.authFlowId} carrierFlowId={activeAuthFlow.carrierFlowId}
+          onClose={() => { setAuthFlow(undefined) }}
+          onRestart={() => { setAuthFlow(undefined); void startAuthentication() }}
+          onReady={reload}
+        />
+      : challenge.kind !== 'authentication' ? null
+      : actions.has('start-authentication') || actions.has('start-new-flow') || actions.has('retry-carrier') ? <div className={css.actions}>
+          <Button size="sm" className={css.button} disabled={busy} onClick={() => { void startAuthentication() }}>{t(busy ? 'signin.starting' : 'signin.start')}</Button>
+        </div>
+      : <p className={css.text}>{t(busy ? 'signin.starting' : 'signin.elsewhere')}</p>}
   </ChatCard>
 }

@@ -3,6 +3,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { MachineInfoCard, type MachineInfoCardData } from '../src/MachineInfoCard.tsx'
+import { t } from './machine-card-text.ts'
 
 afterEach(cleanup)
 
@@ -42,15 +43,17 @@ function machineInfo(): MachineInfoCardData {
 }
 
 describe('MachineInfoCard', () => {
-  it('shows a compact summary while keeping every saved section in native disclosures', () => {
+  it('shows one line and keeps every saved section in native disclosures inside it', () => {
     const saved = machineInfo()
-    render(<MachineInfoCard machineInfo={saved} />)
+    render(<MachineInfoCard t={t} machineInfo={saved} />)
 
     const card = document.querySelector<HTMLElement>('[data-slop-presentation="machine-info"]')
     expect(card?.dataset.machineId).toBe(saved.machineId)
     expect(card?.dataset.machineInfoRevision).toBe('3')
     expect(screen.getAllByText('Atlas').length).toBeGreaterThan(0)
     expect(screen.getByText('Machine Info saved')).toBeTruthy()
+    expect(screen.queryByText(saved.approvedDiscovery.summary)).toBeNull()
+    fireEvent.click(screen.getByText('Atlas'))
     expect(screen.getByText(saved.approvedDiscovery.summary)).toBeTruthy()
     expect(screen.getAllByText('alice@atlas.example.org').length).toBeGreaterThan(0)
 
@@ -65,11 +68,12 @@ describe('MachineInfoCard', () => {
   })
 
   it('is read-only and exposes setup details by expanding the existing disclosure control', () => {
-    render(<MachineInfoCard machineInfo={machineInfo()} />)
+    render(<MachineInfoCard t={t} machineInfo={machineInfo()} />)
     const card = document.querySelector<HTMLElement>('[data-slop-presentation="machine-info"]')
     expect(card).not.toBeNull()
     expect(card?.querySelector('button, a, input, select, textarea, form')).toBeNull()
 
+    fireEvent.click(screen.getByText('Atlas'))
     const setupSummary = screen.getByText('Connection and paths').closest('summary')
     expect(setupSummary).not.toBeNull()
     if (setupSummary === null) throw new Error('Setup disclosure summary did not render.')

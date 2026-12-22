@@ -31,6 +31,8 @@ export type MachineConnectionTarget =
 export type MachineConnectionChatData = MachineConnectionTarget & {
   readonly toolCallId: string
   readonly settled: boolean
+  /** The settled connect call reached the Machine. */
+  readonly connected: boolean
 }
 
 export interface MachineTransferProgressChatData {
@@ -68,6 +70,7 @@ interface MachineInfoState {
 }
 
 type MachineConnectionState = MachineConnectionChatData & {
+  readonly toolName: string
   readonly anchorSeq: number
 }
 
@@ -261,8 +264,10 @@ export const setupMachineSubmissionChatDefinition: ConversationNodeDefinition<Se
     kind: 'slop-setup-machine-submission',
     id: context.state.messageId,
     target: 'chat',
-    anchorSeq: context.state.anchorSeq + 0.001,
-    location: context.start?.location ?? { kind: 'unresolved' },
+    // Directly before the message and outside the turn's activity, which starts
+    // right after it and would unmount this marker when folded.
+    anchorSeq: context.state.anchorSeq - 0.001,
+    location: { kind: 'session' },
     visibility: 'visible',
     data: {
       values: context.state.values,
@@ -351,14 +356,18 @@ export const machineConnectionChatDefinition: ConversationNodeDefinition<Machine
     if (target === undefined) throw new Error('slop-machine-connection requires exactly one saved Machine selector')
     return {
       ...target,
+      toolName: call.name,
       toolCallId: call.callId,
       settled: false,
+      connected: false,
       anchorSeq: match.event.seq,
     }
   },
-  update: (context, match) => toolResultCallId(match) === context.state.toolCallId
-    ? { ...context.state, settled: true }
-    : context.state,
+  update: (context, match) => {
+    if (toolResultCallId(match) !== context.state.toolCallId) return context.state
+    const wire = context.state.toolName === 'slop_machine_connect' ? toolResultWire(match) : undefined
+    return { ...context.state, settled: true, connected: wire?.['ok'] === true && asRecord(wire['value'])?.['kind'] === 'ready' }
+  },
   buildViewNode: context => context.state === undefined ? null : ({
     key: context.key,
     kind: 'slop-machine-connection',
@@ -366,13 +375,15 @@ export const machineConnectionChatDefinition: ConversationNodeDefinition<Machine
     target: 'chat',
     anchorSeq: context.state.anchorSeq + 0.01,
     location: context.start?.location ?? { kind: 'unresolved' },
-    visibility: context.state.settled ? 'hidden' : 'visible',
+    // A finished connect stays as one line; every other settled call is already in the Tool trace.
+    visibility: context.state.settled && !context.state.connected ? 'hidden' : 'visible',
     data: {
       ...(context.state.machineId === undefined
         ? { machineName: context.state.machineName }
         : { machineId: context.state.machineId }),
       toolCallId: context.state.toolCallId,
       settled: context.state.settled,
+      connected: context.state.connected,
     },
   }),
 }
