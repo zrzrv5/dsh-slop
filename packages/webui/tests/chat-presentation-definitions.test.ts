@@ -230,7 +230,9 @@ describe('typed chat presentation definitions', () => {
       kind: 'slop-setup-machine-submission',
       id: 'message-setup-1',
       target: 'chat',
-      anchorSeq: 30.001,
+      // Directly before its message and outside the foldable turn activity.
+      anchorSeq: 29.999,
+      location: { kind: 'session' },
       data: { values, messageId: 'message-setup-1' },
     })
     expect(start.event).toMatchObject({ type: 'user/message', surfaceOp: 'append' })
@@ -349,6 +351,14 @@ describe('typed chat presentation definitions', () => {
       visibility: 'hidden',
       data: { settled: true },
     })
+  })
+
+  it.each([[{ ok: true, value: { kind: 'ready' } }, 'visible'], [{ ok: false }, 'hidden']] as const)('keeps a connect call in Chat only when it connected: %j', (result, visibility) => {
+    const start = callMatch('slop_machine_connect', { machineId: 'machine-1' })
+    const initial = machineConnectionChatDefinition.start(context('slop-machine-connection', 'call-1', start), start, { previous: () => undefined })
+    const settled = machineConnectionChatDefinition.update({ ...context('slop-machine-connection', 'call-1', start, initial), state: initial }, resultMatch(result))
+    expect(machineConnectionChatDefinition.buildViewNode?.({ ...context('slop-machine-connection', 'call-1', start, settled), state: settled }))
+      .toMatchObject({ visibility, data: { settled: true, connected: result.ok } })
   })
 
   it('keeps the same projection key across the incremental Machine shell lifecycle', () => {

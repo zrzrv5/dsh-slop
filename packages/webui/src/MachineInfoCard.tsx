@@ -1,6 +1,9 @@
+import { Fragment, useState, type ReactNode } from 'react'
+import { DisclosureRow, IconDataOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { ChatCard } from './ChatCard.tsx'
-import type { ReactNode } from 'react'
-import { Disclosure, formatDate, humanLabel } from './ui.tsx'
+import type { MachineCardTranslate } from './machine-card-locales.ts'
+import css from './MachineCards.module.css'
+import { formatDate } from './ui.tsx'
 
 export type MachineInfoCardAuthentication =
   | { readonly kind: 'requires-2fa' }
@@ -53,6 +56,7 @@ export interface MachineInfoCardData {
 
 export interface MachineInfoCardProps {
   readonly machineInfo: MachineInfoCardData
+  readonly t: MachineCardTranslate
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -173,45 +177,46 @@ export function parseMachineInfoCardData(value: unknown): MachineInfoCardData | 
   }
 }
 
-function authenticationLabel(authentication: MachineInfoCardAuthentication): string {
-  switch (authentication.kind) {
-    case 'requires-2fa': return 'Password or 2FA'
-    case 'passwordless-key': return 'SSH key'
-    default: {
-      const _exhaustive: never = authentication
-      return _exhaustive
-    }
-  }
+function Section({ title, children }: { readonly title: string; readonly children: ReactNode }): ReactNode {
+  return <details><summary>{title}</summary><div>{children}</div></details>
 }
 
-/** Read-only compact projection, with operational and audit details on demand. */
-export function MachineInfoCard({ machineInfo }: MachineInfoCardProps): ReactNode {
-  const title = machineInfo.setup.machineAlias ?? machineInfo.setup.sshTarget
-  const defaults = Object.entries(machineInfo.approvedDiscovery.operatingDefaults)
-  return <ChatCard className="slop-machine-info" data-slop-presentation="machine-info" data-machine-id={machineInfo.machineId} data-machine-info-revision={machineInfo.revision}>
-    <div className="slop-machine-summary"><strong>{title}</strong><span>Machine Info saved</span><span>{humanLabel(machineInfo.setup.scheduler)}</span></div>
-    {machineInfo.setup.paths.work ? <code>{machineInfo.setup.paths.work}</code> : null}
-    <p>{machineInfo.approvedDiscovery.summary}</p>
-    <Disclosure title="Connection and paths">
-      <dl className="slop-definition-list">
-        <div><dt>SSH target</dt><dd><code>{machineInfo.setup.sshTarget}</code></dd></div>
-        <div><dt>Authentication</dt><dd>{authenticationLabel(machineInfo.setup.authentication)}</dd></div>
-        {machineInfo.setup.authentication.kind === 'passwordless-key' ? <div><dt>Local key file</dt><dd><code>{machineInfo.setup.authentication.localKeyFilePath}</code></dd></div> : null}
-        {Object.entries(machineInfo.setup.paths).map(([role, path]) => <div key={role}><dt>{humanLabel(role)}</dt><dd><code>{path}</code></dd></div>)}
-      </dl>
-    </Disclosure>
-    {machineInfo.customNotes ? <Disclosure title="Notes"><p>{machineInfo.customNotes}</p></Disclosure> : null}
-    {defaults.length ? <Disclosure title="Operating defaults"><dl className="slop-definition-list">{defaults.map(([label, value]) => <div key={label}><dt>{humanLabel(label)}</dt><dd>{value}</dd></div>)}</dl></Disclosure> : null}
-    {machineInfo.approvedDiscovery.sections.map(section => <Disclosure key={section.id} title={section.title}><p className="slop-machine-section">{section.content}</p></Disclosure>)}
-    <Disclosure title="Saved record" description={`Revision ${machineInfo.revision} · ${formatDate(machineInfo.updatedAt)}`}>
-      <dl className="slop-definition-list">
-        <div><dt>Machine ID</dt><dd><code>{machineInfo.machineId}</code></dd></div>
-        <div><dt>Owner</dt><dd>{machineInfo.ownerPrincipalId}</dd></div>
-        <div><dt>Created</dt><dd>{formatDate(machineInfo.createdAt)}</dd></div>
-        <div><dt>Initial approval</dt><dd>{formatDate(machineInfo.initialApproval.approvedAt)}</dd></div>
-        <div><dt>Approval receipt</dt><dd><code>{machineInfo.initialApproval.receiptId}</code></dd></div>
-        <div><dt>Approved digest</dt><dd><code>{machineInfo.initialApproval.effectDigest}</code></dd></div>
-      </dl>
-    </Disclosure>
-  </ChatCard>
+/** One saved line; open it for the approved text, operating details and audit record. */
+export function MachineInfoCard({ machineInfo, t }: MachineInfoCardProps): ReactNode {
+  const [open, setOpen] = useState(false)
+  const { setup, approvedDiscovery, initialApproval } = machineInfo
+  const defaults = (['account', 'allocation', 'partition', 'queue'] as const)
+    .flatMap(name => approvedDiscovery.operatingDefaults[name] === undefined ? [] : [[name, approvedDiscovery.operatingDefaults[name]] as const])
+  return <div data-slop-presentation="machine-info" data-machine-id={machineInfo.machineId} data-machine-info-revision={machineInfo.revision}>
+    <DisclosureRow
+      icon={<IconDataOutlineRegular />} title={setup.machineAlias ?? setup.sshTarget} open={open} expandable expandOnRowClick keepContentWhenOpen
+      onToggle={() => { setOpen(!open) }}
+      collapsedContent={<><i className={css.dot} /><span className={css.summary}>{t('info.saved')}</span></>}
+    >
+      <ChatCard className={css.card}>
+        <p className={css.pre}>{approvedDiscovery.summary}</p>
+        <Section title={t('info.connection')}><dl className={css.details}>
+          <dt>{t('setup.target')}</dt><dd><code>{setup.sshTarget}</code></dd>
+          <dt>{t('setup.auth')}</dt><dd>{t(`setup.auth.${setup.authentication.kind}`)}</dd>
+          {setup.authentication.kind === 'passwordless-key' ? <><dt>{t('setup.key')}</dt><dd><code>{setup.authentication.localKeyFilePath}</code></dd></> : null}
+          <dt>{t('setup.scheduler')}</dt><dd>{t(`setup.scheduler.${setup.scheduler}`)}</dd>
+          {(['home', 'work', 'scratch'] as const).map(role => setup.paths[role] === undefined ? null
+            : <Fragment key={role}><dt>{t(`setup.path.${role}`)}</dt><dd><code>{setup.paths[role]}</code></dd></Fragment>)}
+        </dl></Section>
+        {machineInfo.customNotes === '' ? null : <Section title={t('info.notes')}><p className={css.pre}>{machineInfo.customNotes}</p></Section>}
+        {defaults.length === 0 ? null : <Section title={t('info.defaults')}><dl className={css.details}>
+          {defaults.map(([name, value]) => <Fragment key={name}><dt>{t(`info.default.${name}`)}</dt><dd>{value}</dd></Fragment>)}
+        </dl></Section>}
+        {approvedDiscovery.sections.map(section => <Section key={section.id} title={section.title}><p className={css.pre}>{section.content}</p></Section>)}
+        <Section title={`${t('info.record')} · ${t('info.revision', { revision: machineInfo.revision, date: formatDate(machineInfo.updatedAt) })}`}><dl className={css.details}>
+          <dt>{t('info.id')}</dt><dd><code>{machineInfo.machineId}</code></dd>
+          <dt>{t('info.owner')}</dt><dd>{machineInfo.ownerPrincipalId}</dd>
+          <dt>{t('info.created')}</dt><dd>{formatDate(machineInfo.createdAt)}</dd>
+          <dt>{t('info.approved')}</dt><dd>{formatDate(initialApproval.approvedAt)}</dd>
+          <dt>{t('info.receipt')}</dt><dd><code>{initialApproval.receiptId}</code></dd>
+          <dt>{t('info.digest')}</dt><dd><code>{initialApproval.effectDigest}</code></dd>
+        </dl></Section>
+      </ChatCard>
+    </DisclosureRow>
+  </div>
 }

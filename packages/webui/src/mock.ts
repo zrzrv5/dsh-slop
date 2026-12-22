@@ -1,4 +1,5 @@
 import type {
+  AuthTerminalClient,
   MachineArchiveRequest,
   RemoteMethod,
   RemoteRequest,
@@ -137,6 +138,13 @@ export class MockSlopClient implements SlopRemoteClient {
 
   async call<M extends RemoteMethod>(method: M, request: RemoteRequest<M>): Promise<RemoteResult<RemoteResponse<M>>> {
     return await this.dispatch(method, request) as RemoteResult<RemoteResponse<M>>
+  }
+
+  readonly auth: AuthTerminalClient = {
+    open: (_carrierFlowId, _onOutput, onState) => {
+      onState?.('attached')
+      return { send: () => {}, close: () => {} }
+    },
   }
 
   readonly events = {
