@@ -165,7 +165,8 @@ export function SetupMachineCard({ cardId, input, t, useInput, inputActions, com
   }
   const summary = [
     draft.machineAlias.trim(),
-    t(`setup.scheduler.${scheduler === '' ? 'choose' : scheduler}`),
+    // “Unknown” says nothing without its label.
+    scheduler === 'unknown' ? '' : t(`setup.scheduler.${scheduler === '' ? 'choose' : scheduler}`),
     PATHS.some(([, field]) => draft[field].trim() !== '') ? t('setup.paths') : '',
     draft.customNotes.trim() === '' ? '' : t('setup.notes'),
     draft.deepDiscovery ? t('setup.discovery') : '',
@@ -202,7 +203,7 @@ export function SetupMachineCard({ cardId, input, t, useInput, inputActions, com
           <DisclosureRow
             icon={<IconSlidersTwoOutlineRegular />} title={t('setup.more')} open={more} expandable expandOnRowClick
             className={css.more} rowClassName={css.toggle} onToggle={() => { setMore(!more) }}
-            collapsedContent={<><i className={css.dot} /><span className={css.summary} title={summary}>{summary}</span></>}
+            collapsedContent={summary === '' ? null : <><i className={css.dot} /><span className={css.summary} title={summary}>{summary}</span></>}
           >
             <div className={css.options}>
               <label className={css.field}>{t('setup.alias')}<Input
