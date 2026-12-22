@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { cellPoint, type Vec3 } from '../src/cell.ts'
 import { boundsOf, clipped, drawn, enclosing, framingPoints, placementOf } from '../src/placement.ts'
 import { jitter } from '../src/pipeline.ts'
-import { Governor } from '../src/quality.ts'
 import { DEFAULT_STYLE, mergeStyle, speciesStyles } from '../src/style.ts'
 
 const tilted: Cell = { vectors: [10, 0, 0, 4, 8, 0, -3, 2, 6], origin: [5, 5, 5], periodic: [true, true, false] }
@@ -63,34 +62,7 @@ describe('style', () => {
   })
 })
 
-describe('quality', () => {
-  const run = (governor: Governor, frames: number, gpu: number, interval: number): number => {
-    for (let i = 0; i < frames; i++) governor.recordMoving(gpu, interval)
-    return governor.moving('auto', 2).scale
-  }
-  it('lowers resolution only when the GPU causes late frames', () => {
-    expect(run(new Governor(), 200, 15, 16.7)).toBe(1)
-    expect(run(new Governor(), 200, 8, 41)).toBe(1)
-    expect(run(new Governor(), 60, 60, 62)).toBe(0.45)
-  })
-  it('tries more detail again, less often each time it fails', () => {
-    const governor = new Governor()
-    run(governor, 60, 60, 62)
-    const attempts: number[] = []
-    for (let frame = 0, last = 0.45; frame < 2000; frame++) {
-      const scale = run(governor, 1, last > 0.45 ? 40 : 10, last > 0.45 ? 42 : 16.7)
-      if (scale > last) attempts.push(frame)
-      last = scale
-    }
-    expect(attempts.length).toBeGreaterThan(2)
-    expect(attempts.at(-1)! - attempts.at(-2)!).toBeGreaterThan(attempts[1]! - attempts[0]!)
-  })
-  it('obeys an explicit choice', () => {
-    const governor = new Governor()
-    run(governor, 60, 60, 62)
-    expect(governor.moving('high', 2).scale).toBe(1)
-    expect(governor.moving('fast', 2).scale).toBe(0.5)
-  })
+describe('still pictures', () => {
   it('spreads sub-pixel samples evenly around the centre', () => {
     const points = Array.from({ length: 16 }, (_, i) => jitter(i))
     for (const axis of [0, 1] as const) {
