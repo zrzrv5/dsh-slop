@@ -30,7 +30,7 @@ The plugin adds five components to your existing DSH Chats. It creates no second
 | [**Machine**](docs/machine.md) | Reuses SSH logins for remote commands and file transfers; keeps approved machine facts. | Protected password/2FA prompts. OpenSSH on macOS/Linux; native SSH on Windows. |
 | [**Knowledge**](docs/knowledge.md) | Markdown notes searched on demand, shared on this computer or scoped to the current Workspace. | Digest-guarded writes; no delete tool. Disable it if you use another memory plugin. |
 | [**Queue**](docs/queue.md) | Tracks submitted Slurm, PBS and local jobs; notifies their Chats when status changes. | Never submits, cancels or retries work. |
-| **Workbench** | Browses and edits files on a Machine and opens a terminal there, in DSH's sidebar. | Uses a Machine's existing connection; never signs in. A changed file is compared, not overwritten. |
+| **Workbench** | Browses and edits files on a Machine, opens a terminal there and shows structures and trajectories, in DSH's sidebar and Chat. | Uses a Machine's existing connection; never signs in. A changed file is compared, not overwritten. |
 | **Queue webhook** *(optional)* | Receives job-script callbacks so Queue learns about starts and exits sooner. | Off by default. Requires a public HTTPS endpoint through your tunnel or proxy. |
 
 Each component can be enabled or disabled in Plugin Manager. Queue still tracks local jobs when Machine is off; Workbench needs Machine. How the pieces fit together is in [architecture](docs/architecture.md).

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, FileTypeIcon } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ViewerState } from '@dsh-slop/trajectory-ui'
 import type { StructureView } from '../../structure.ts'
 import type { WorkbenchTranslate } from '../locales.ts'
@@ -124,14 +124,14 @@ export function facts(t: WorkbenchTranslate, view: StructureView): readonly { re
 }
 
 function Measured({ t, view, openFolder }: { readonly t: WorkbenchTranslate; readonly view: StructureView; readonly openFolder: StructureFace['openFolder'] }): ReactNode {
-  const folder = displayName(view.folder)
+  const folder = displayName(view.folder), path = <><FileTypeIcon kind="folder" size={14} className={css.titleIcon} /><span><bdi>{folder}</bdi></span></>
   return <>
     <dl className={css.facts}>
       {facts(t, view).map(({ id, label, value, note }) => <div key={id}><dt>{label}</dt><dd>{value}{note !== undefined && <small>{note}</small>}</dd></div>)}
     </dl>
     {openFolder === undefined
-      ? <p className={css.folder}><bdi>{folder}</bdi></p>
-      : <button type="button" className={css.folder} title={folder} aria-label={t('card.folder', { folder, machine: view.machineName })} onClick={() => { openFolder(view.machineId, view.folder) }}><bdi>{folder}</bdi></button>}
+      ? <p className={css.folder}>{path}</p>
+      : <button type="button" className={css.folder} title={folder} aria-label={t('card.folder', { folder, machine: view.machineName })} onClick={() => { openFolder(view.machineId, view.folder) }}>{path}</button>}
   </>
 }
 

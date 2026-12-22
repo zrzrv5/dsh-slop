@@ -52,7 +52,7 @@ Chat adapters use sessionController for cold activation, sessionProjections for 
 
 ## Public model tools
 
-The complete model-facing surface is fourteen tools:
+The complete model-facing surface is fifteen tools:
 
 | Capability | Tool | Purpose |
 | --- | --- | --- |
@@ -70,14 +70,15 @@ The complete model-facing surface is fourteen tools:
 | Queue | `slop_queue_list` | Query ledger items |
 | Queue | `slop_queue_get` | Read one item and observations |
 | Queue | `slop_queue_update` | Patch, check now, subscribe, or unsubscribe |
+| Workbench | `slop_structure_view` | Measure one frame of a structure or trajectory on a Machine and show it in Chat |
 
-These fourteen tools form the Base surface. Enabling the optional Queue webhook extension adds `slop_queue_prepare` and corresponding runtime prompt guidance; disabling it removes both. This tool prepares a scoped reporting helper before native submission and never submits work. The extension's dedicated loopback HTTP receiver and managed connector are separate from the browser server and optional to Queue Base.
+These fifteen tools form the Base surface. Enabling the optional Queue webhook extension adds `slop_queue_prepare` and corresponding runtime prompt guidance; disabling it removes both. This tool prepares a scoped reporting helper before native submission and never submits work. The extension's dedicated loopback HTTP receiver and managed connector are separate from the browser server and optional to Queue Base.
 
 There is no DSH-SLOP tool for analysis, validation, Artifact handling, general Workspace editing, referenced-file execution, job submission, cancellation, retry, or scheduler-specific scientific workflow execution. Knowledge writes are restricted to their configured Markdown roots.
 
 ## Upstream capabilities
 
-The product keeps upstream Standard and Code presets. Native DSH shell, filesystem, planning, jobs, skills, and subagent facilities remain available. DSH-SLOP Skills teach the Agent when and how to combine those facilities with the fourteen tools; they do not add hidden authority.
+The product keeps upstream Standard and Code presets. Native DSH shell, filesystem, planning, jobs, skills, and subagent facilities remain available. DSH-SLOP Skills teach the Agent when and how to combine those facilities with the fifteen tools; they do not add hidden authority.
 
 When an existing product home still contains the retired `slop-chore` or `slop-pro` presets, the launcher appends an upstream Standard selection event to Chats whose effective preset is still retired, then moves those two product-generated preset directories out of DSH discovery. Chat history is not rewritten or deleted, and unrelated user presets are untouched.
 

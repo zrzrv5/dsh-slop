@@ -44,9 +44,25 @@ Text is edited in CodeMirror, loaded when the first file opens. The Host reads a
 
 Open documents belong to their tab, not to the visible component, so hiding a tab or losing the connection keeps unsaved text. A browser reload does not: the browser asks before leaving.
 
+## Trajectories
+
+A page opens trajectories over one WebSocket with the same admission as the other routes. Separate HTTP requests would share the browser's six connections with DSH.
+
+- The Host opens the files through `MachineFiles` and keeps one reader for everybody who asks for the same files in the same version. A reader closes ten seconds after its last viewer. All readers share one cache of 256 MB for file bytes and one of 96 MB for frames.
+- A file holds an SSH session only while it is read and for five seconds after. The next read opens it again and refuses another version of it.
+- Frames up to 20,000 atoms travel as float32, larger ones on a 16-bit grid. A page that reads slowly gets fewer frames, not a queue. Requests that the page no longer needs are cancelled.
+- A lost connection keeps loaded frames usable. The page reconnects by itself and continues in the same version. If the files changed, it says so, keeps what it has, and loads the new version only when asked. Growth counts as a change. It is noticed when the file is opened again, not while everything needed is in memory.
+- A path can be one file, a folder with NEB images (`00`, `01`, …; `CONTCAR` before `POSCAR`) or a DeePMD system. Restart parts are ordered by their first step.
+
+Only files on saved Machines can be opened, because the contract's `MachinePath` names nothing else.
+
 ## Chat
 
-The Chat viewer is a tool card in the public `tool.call.toolview` slot, like the Remote Shell card. It shows a still image and starts WebGL only after a click. Browsers limit live WebGL contexts, so at most one Chat viewer is live and leaving it disposes the context.
+`slop_structure_view` measures one frame and returns the numbers to the Agent as text. The card shows the same numbers. No picture goes to the model and the Host renders nothing. Neither the text nor the card judges the structure.
+
+The card is a node of its own in the conversation, not a row in `tool.call.toolview`: DSH folds the tool rows of a finished turn, and the card has to stay visible. The tool call keeps its ordinary row.
+
+The card opens its file when it comes near the screen and draws a still image. WebGL starts only after a click. Browsers limit live WebGL contexts, so at most one Chat viewer is live and leaving it disposes the context. The card keeps the file versions it was made from and says when a file has changed since.
 
 ## Layouts to support
 

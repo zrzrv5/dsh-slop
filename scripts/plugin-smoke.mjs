@@ -140,8 +140,10 @@ export function apply(ctx) {
   const features = await fetch(`${origin}/dsh-slop/workbench/features`, {
     method: 'POST', headers: { cookie, origin, 'content-type': 'application/json', 'x-dsh-slop-csrf': boot.csrfNonce }, body: '{}', signal: AbortSignal.timeout(5000),
   })
-  assert.deepEqual(await features.json(), { files: true, terminal: true })
-  assert(archivePaths.includes('package/node_modules/@dsh-slop/workbench/lib/client.editor.js'), 'The editor script must be packed')
+  assert.deepEqual(await features.json(), { files: true, terminal: true, viewer: true })
+  for (const [path, name] of [['workbench/lib/client.editor.js', 'editor'], ['workbench/lib/client.viewer.js', 'viewer'], ['trajectory/dist/worker.mjs', 'trajectory worker']]) {
+    assert(archivePaths.includes(`package/node_modules/@dsh-slop/${path}`), `The ${name} script must be packed`)
+  }
   // DSH 0.3 authenticates upgrades before the product nonce check, so a
   // socket without the browser's session cookie must be refused.
   const eventsUrl = `${origin.replace('http:', 'ws:')}/dsh-slop/events`
