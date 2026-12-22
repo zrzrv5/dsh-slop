@@ -8,6 +8,8 @@ Targets DeepSeek Harness **0.3.0-rc.4** exactly and follows its Node.js floor (2
 
 **SSH sign-in no longer waits forever when macOS blocks the terminal.** A Host started by launchd from an external or removable volume can be held by macOS before OpenSSH starts, so the sign-in panel stayed on "Waiting for OpenSSH to print the host prompt…" until it expired. On macOS the Host now checks a silent sign-in terminal after five seconds; if OpenSSH never started, the sign-in fails at once and the panel says why and what to change. Verification-code prompts also offer one-time-code autofill.
 
+**Commands no longer ask for a new sign-in on a busy server.** Servers limit how many sessions one SSH connection may hold. When that limit was reached, OpenSSH tried a separate login for the next command, which fails on 2FA clusters although the connection is healthy. Commands and transfers now stay on the existing connection: SLOP frees idle file sessions, retries for up to about ten seconds, and otherwise says that no further session is available. It retries only when the command certainly did not start.
+
 **Queue checks cannot reach computer use.** DSH 0.3 enables computer use by default and attaches `cua_run_code` to every Agent, past the Queue worker's tool restriction. Queue query workers now run on their own native tool root that declares only their observation tool and the structured result.
 
 DSH 0.3 authenticates WebSocket upgrades before SLOP's own nonce and origin checks, so an event or sign-in socket without the browser's session cookie is refused.
