@@ -9,6 +9,7 @@ import { createFixtureSnapshot, createMockSlopClient } from '../src/mock.ts'
 import { createSlopStore } from '../src/store.ts'
 import type { EventFeedClient } from '../src/remote-client.ts'
 import type { MachineConnectionPresentation } from '../src/types.ts'
+import { t } from './machine-card-text.ts'
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -20,7 +21,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function machineNode(machineId: string, settled = false): ChatNode<'slop-machine-connection'> {
+function machineNode(machineId: string, settled = false, connected = false): ChatNode<'slop-machine-connection'> {
   return {
     key: 'slop-machine-connection:call-connection',
     kind: 'slop-machine-connection',
@@ -29,7 +30,7 @@ function machineNode(machineId: string, settled = false): ChatNode<'slop-machine
     anchorSeq: 10.01,
     location: { kind: 'unresolved' },
     visibility: 'visible',
-    data: { machineId, toolCallId: 'call-connection', settled },
+    data: { machineId, toolCallId: 'call-connection', settled, connected },
   }
 }
 
@@ -37,7 +38,7 @@ function namedMachineNode(machineName: string): ChatNode<'slop-machine-connectio
   return {
     ...machineNode('unused'),
     id: machineName,
-    data: { machineName, toolCallId: 'call-connection', settled: false },
+    data: { machineName, toolCallId: 'call-connection', settled: false, connected: false },
   }
 }
 
@@ -68,7 +69,7 @@ describe('projection-backed chat presentation cards', () => {
     client.emit({ schemaVersion: 1, projection: 'machine-connection', change: 'upsert',
       id: blocked.id, revision: blocked.revision, cursor: '13', value: blocked })
     expect(store.getSnapshot().snapshot?.machineConnections).toEqual([])
-    render(<SlopUiProvider client={client} store={store}><MachineConnectionChatCard node={machineNode(base.machineId)} /></SlopUiProvider>)
+    render(<SlopUiProvider client={client} store={store}><MachineConnectionChatCard t={t} node={machineNode(base.machineId)} /></SlopUiProvider>)
     expect(await screen.findByLabelText('SSH response')).toBeTruthy()
     expect(store.getSnapshot().cursor).toBe('13')
     store.destroy()
@@ -92,10 +93,10 @@ describe('projection-backed chat presentation cards', () => {
     const call = vi.spyOn(client, 'call')
     const store = createSlopStore(client)
     await store.load()
-    render(<SlopUiProvider client={client} store={store}><MachineConnectionChatCard node={machineNode(base.machineId, state === 'settled')} /></SlopUiProvider>)
+    render(<SlopUiProvider client={client} store={store}><MachineConnectionChatCard t={t} node={machineNode(base.machineId, state === 'settled')} /></SlopUiProvider>)
     expect(call.mock.calls.filter(([method]) => method === 'slop.authFlow.start')).toHaveLength(0)
-    expect(screen.queryByRole('button', { name: 'Open protected sign-in' })).toBeNull()
-    if (state === 'expired') expect(screen.getByText('Sign-in expired. Connect again in this Chat.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull()
+    if (state === 'expired') expect(screen.getByText('Connect again in this Chat.')).toBeTruthy()
     store.destroy()
   })
 
@@ -141,7 +142,7 @@ describe('projection-backed chat presentation cards', () => {
     })
     const store = createSlopStore(client)
     await store.load()
-    render(<SlopUiProvider client={client} store={store}><MachineConnectionChatCard node={machineNode(base.machineId)} /></SlopUiProvider>)
+    render(<SlopUiProvider client={client} store={store}><MachineConnectionChatCard t={t} node={machineNode(base.machineId)} /></SlopUiProvider>)
     await act(async () => { await store.load() })
     expect(screen.queryByLabelText('SSH response')).toBeNull()
     await act(async () => {
@@ -186,15 +187,14 @@ describe('projection-backed chat presentation cards', () => {
     const client = createMockSlopClient({ ...fixture, machineConnections: [blocked] })
     const call = vi.spyOn(client, 'call')
     const store = createSlopStore(client)
-    const navigate = vi.fn()
     await store.load()
-    render(<SlopUiProvider client={client} store={store} onNavigate={navigate}><MachineConnectionChatCard node={machineNode(blocked.machineId)} /></SlopUiProvider>)
+    render(<SlopUiProvider client={client} store={store}><MachineConnectionChatCard t={t} node={machineNode(blocked.machineId)} /></SlopUiProvider>)
 
     const card = document.querySelector<HTMLElement>('[data-slop-presentation="machine-connection"]')
     expect(card?.dataset.presentationId).toBe(blocked.id)
     expect(card?.dataset.presentationRevision).toBe('4')
-    expect(screen.getByText('Host key review')).toBeTruthy()
-    expect(screen.getByText(/3 Chats waiting/)).toBeTruthy()
+    expect(screen.getByText('New host key')).toBeTruthy()
+    expect(screen.getByText(/3 Chats are waiting/)).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'Trust once' }))
     await waitFor(() => {
@@ -205,8 +205,6 @@ describe('projection-backed chat presentation cards', () => {
         fingerprint: 'SHA256:atlas-test',
       })
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Open Machine settings' }))
-    expect(navigate).toHaveBeenCalledWith({ kind: 'machines', machineId: blocked.machineId })
 
     act(() => {
       client.emit({
@@ -226,7 +224,7 @@ describe('projection-backed chat presentation cards', () => {
         },
       })
     })
-    await waitFor(() => { expect(screen.getByText('Machine connected')).toBeTruthy() })
+    await waitFor(() => { expect(screen.getByText('Connected')).toBeTruthy() })
     expect(document.querySelector<HTMLElement>('[data-slop-presentation="machine-connection"]')?.dataset.presentationRevision).toBe('5')
     store.destroy()
   })
@@ -260,7 +258,7 @@ describe('projection-backed chat presentation cards', () => {
     const call = vi.spyOn(client, 'call')
     const store = createSlopStore(client)
     await store.load()
-    render(<SlopUiProvider client={client} store={store}><MachineConnectionChatCard node={machineNode(blocked.machineId)} /></SlopUiProvider>)
+    render(<SlopUiProvider client={client} store={store}><MachineConnectionChatCard t={t} node={machineNode(blocked.machineId)} /></SlopUiProvider>)
 
     await waitFor(() => {
       expect(call).toHaveBeenCalledWith('slop.authFlow.start', {
@@ -269,8 +267,8 @@ describe('projection-backed chat presentation cards', () => {
       })
     })
     expect(call.mock.calls.filter(([method]) => method === 'slop.authFlow.start')).toHaveLength(1)
-    await waitFor(() => { expect(screen.getByRole('heading', { name: 'Sign in to SSH' })).toBeTruthy() })
-    expect(screen.queryByText('The protected authentication flow does not match this Machine challenge.')).toBeNull()
+    await waitFor(() => { expect(screen.getByRole('region', { name: 'SSH sign-in' })).toBeTruthy() })
+    expect(screen.queryByText('The sign-in that DSH opened does not match this request.')).toBeNull()
     expect(screen.getByLabelText('SSH response').getAttribute('data-slop-auth-flow')).toBe('auth-demo')
     store.destroy()
   })
@@ -306,7 +304,7 @@ describe('projection-backed chat presentation cards', () => {
     const store = createSlopStore(client)
     await store.load()
 
-    render(<SlopUiProvider client={client} store={store}><MachineConnectionChatCard node={namedMachineNode('nova')} /></SlopUiProvider>)
+    render(<SlopUiProvider client={client} store={store}><MachineConnectionChatCard t={t} node={namedMachineNode('nova')} /></SlopUiProvider>)
 
     await waitFor(() => {
       expect(call).toHaveBeenCalledWith('slop.authFlow.start', {
@@ -314,7 +312,7 @@ describe('projection-backed chat presentation cards', () => {
         expectedChallengeRevision: 2,
       })
     })
-    expect(screen.getByText('Authentication required')).toBeTruthy()
+    expect(screen.getByText('Sign-in needed')).toBeTruthy()
     store.destroy()
   })
 
@@ -359,7 +357,7 @@ describe('projection-backed chat presentation cards', () => {
       : await call(method, request))
     const store = createSlopStore(client)
     await store.load()
-    render(<SlopUiProvider client={client} store={store}><MachineConnectionChatCard node={machineNode(blocked.machineId)} /></SlopUiProvider>)
+    render(<SlopUiProvider client={client} store={store}><MachineConnectionChatCard t={t} node={machineNode(blocked.machineId)} /></SlopUiProvider>)
 
     await act(async () => { await Promise.resolve() })
     await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
@@ -384,8 +382,7 @@ describe('projection-backed chat presentation cards', () => {
       })
     })
 
-    expect(screen.getByText('Machine connected')).toBeTruthy()
-    expect(screen.getByText('Authentication completed')).toBeTruthy()
+    expect(screen.getByText('Connected')).toBeTruthy()
     expect(screen.queryByText(/SSH rejected or closed this sign-in/)).toBeNull()
     expect(screen.queryByLabelText('SSH response')).toBeNull()
     store.destroy()
@@ -414,9 +411,9 @@ describe('projection-backed chat presentation cards', () => {
     const client = createMockSlopClient({ ...fixture, machineConnections: [oldBlocked] })
     const store = createSlopStore(client)
     await store.load()
-    render(<SlopUiProvider client={client} store={store}><MachineConnectionChatCard node={machineNode(oldBlocked.machineId)} /></SlopUiProvider>)
+    render(<SlopUiProvider client={client} store={store}><MachineConnectionChatCard t={t} node={machineNode(oldBlocked.machineId)} /></SlopUiProvider>)
     await act(async () => { await store.load() })
-    expect(screen.getByText('Reconnect required')).toBeTruthy()
+    expect(screen.getByText('Reconnect needed')).toBeTruthy()
 
     const currentReady = {
       ...base,
@@ -441,10 +438,21 @@ describe('projection-backed chat presentation cards', () => {
       })
     })
 
-    expect(screen.queryByText('Reconnect required')).toBeNull()
+    expect(screen.queryByText('Reconnect needed')).toBeNull()
     expect(screen.queryByText('challenge-old-identity')).toBeNull()
     expect(document.querySelector('[data-slop-presentation="machine-connection"]')).toBeNull()
     store.destroy()
   })
 
+  it('leaves one line after a finished connection, whatever the Machine does later', async () => {
+    const fixture = createFixtureSnapshot()
+    const client = createMockSlopClient({ ...fixture, machineConnections: [] })
+    const store = createSlopStore(client)
+    const { container } = render(<SlopUiProvider client={client} store={store}>
+      <MachineConnectionChatCard t={t} node={{ ...namedMachineNode('Atlas cluster'), data: { machineName: 'Atlas cluster', toolCallId: 'call-connection', settled: true, connected: true } }} />
+    </SlopUiProvider>)
+    expect(container.textContent).toBe('Atlas clusterConnected')
+    expect(screen.queryByRole('article')).toBeNull()
+    store.destroy()
+  })
 })

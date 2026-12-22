@@ -2,7 +2,6 @@ import { createContext, forwardRef, useContext, useEffect, useId, useRef, type B
 import { createPortal } from 'react-dom'
 import { Button as NativeButton, Checkbox as NativeCheckbox, Input } from '@deepseek-ai/dsh-client-ui-primitives/client'
 export { Input } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { RemoteFailure } from './types.ts'
 
 type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6
 
@@ -98,14 +97,6 @@ export function formatRelative(value: string | undefined, now = Date.now()): str
   const hours = Math.round(minutes / 60)
   if (Math.abs(hours) < 24) return `${Math.max(0, hours)}h ago`
   return `${Math.round(hours / 24)}d ago`
-}
-
-export function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes < 0) return '—'
-  if (bytes < 1_000) return `${bytes} B`
-  if (bytes < 1_000_000) return `${(bytes / 1_000).toFixed(bytes < 10_000 ? 1 : 0)} KB`
-  if (bytes < 1_000_000_000) return `${(bytes / 1_000_000).toFixed(bytes < 10_000_000 ? 1 : 0)} MB`
-  return `${(bytes / 1_000_000_000).toFixed(1)} GB`
 }
 
 const labelOverrides: Record<string, string> = {
@@ -205,11 +196,6 @@ export function LoadingState({ label = 'Loading SLOP data' }: { label?: string }
 
 export function ErrorState({ error, onRetry }: { error: string; onRetry?: () => void }): ReactNode {
   return <div className="slop-error" role="alert"><strong>Could not load this view</strong><span>{error}</span>{onRetry === undefined ? null : <Button variant="secondary" size="sm" onClick={onRetry}>Retry</Button>}</div>
-}
-
-export function OfflineBanner({ status, detail, onRetry }: { status: 'offline' | 'stale' | 'resync-required'; detail?: string; onRetry?: () => void }): ReactNode {
-  const copy = status === 'offline' ? 'Offline. Showing the last confirmed state.' : status === 'stale' ? 'Data is stale. Reconnect to refresh it.' : 'Reconnect to load the current state.'
-  return <div className="slop-offline" role="status"><span className="slop-status-dot" aria-hidden="true" />{copy}{detail === undefined ? null : <small>{detail}</small>}{onRetry === undefined ? null : <Button variant="ghost" size="sm" onClick={onRetry}>Reconnect</Button>}</div>
 }
 
 export function Modal({ open, title, description, onClose, children, footer, size = 'default' }: { open: boolean; title: string; description?: string; onClose: () => void; children: ReactNode; footer?: ReactNode; size?: 'default' | 'wide' | 'full' }): ReactNode {
@@ -338,14 +324,6 @@ export function FilterBar({ children }: { children: ReactNode }): ReactNode {
   return <div className="slop-filter-bar">{children}</div>
 }
 
-export function Disclosure({ title, description, children, defaultOpen = false }: { title: string; description?: string; children: ReactNode; defaultOpen?: boolean }): ReactNode {
-  return <details className="slop-disclosure" open={defaultOpen}><summary><span>{title}</span>{description === undefined ? null : <small>{description}</small>}</summary><div className="slop-disclosure-body">{children}</div></details>
-}
-
 export function Notice({ tone = 'info', children }: { tone?: Tone; children: ReactNode }): ReactNode {
   return <div className={`slop-notice slop-notice-${tone}`} role={tone === 'danger' ? 'alert' : 'note'}>{children}</div>
-}
-
-export function RemoteError({ failure, onRetry }: { failure: RemoteFailure; onRetry?: () => void }): ReactNode {
-  return <div className="slop-remote-error" role="alert"><span>{failure.message}</span>{failure.code === 'CONFLICT' ? <small>Reload the current revision before saving.</small> : null}{onRetry === undefined ? null : <Button variant="ghost" size="sm" onClick={onRetry}>Retry</Button>}</div>
 }

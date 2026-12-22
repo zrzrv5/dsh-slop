@@ -8,6 +8,8 @@ describe('/setupmachine conversation scope', () => {
     const disposeRemote = vi.fn()
     const snapshot = vi.fn(async () => ({ ok: false, error: { code: 'CAPABILITY_UNAVAILABLE', message: 'No baseline in this focused fixture.', retryable: false } }))
     const ctx = {
+      effect: vi.fn((run: () => unknown) => run()),
+      locale: { register: vi.fn() },
       reflect: { provide: vi.fn() },
       remote: { $mount: vi.fn(async () => disposeRemote) },
       get: vi.fn((key: string) => key === 'remote.slop' ? { snapshot } : undefined),
@@ -27,8 +29,8 @@ describe('/setupmachine conversation scope', () => {
     expect(injected).toContain('conversation.chat.commandview')
     expect(registered).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'conversation.chat.commandview', options: expect.objectContaining({ key: 'setupmachine' }) })]))
     expect(registered.filter(item => item.name === 'conversation.chat.node').map(item => item.options['key'])).toEqual([
-      'slop-setup-machine',
       'slop-queue-notice',
+      'slop-setup-machine',
       'slop-setup-machine-submission',
       'slop-machine-info',
       'slop-machine-connection',

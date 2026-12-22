@@ -1,0 +1,71 @@
+/* Machine cards in Chat. Type, color and radius come from DSH's own tool and approval cards. */
+.surface { min-width: 0; }
+.surface *, .surface *::before, .surface *::after { box-sizing: border-box; }
+.card.card { --line: calc(20px + var(--dsh-content-font-delta, 0px)); display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; font-size: var(--dsh-content-font-size-secondary, 13px); line-height: var(--line); }
+.card p { margin: 0; overflow-wrap: anywhere; }
+.card code { color: inherit; font-family: var(--ds-font-family-code); font-size: inherit; overflow-wrap: anywhere; }
+
+.head { display: flex; align-items: center; min-width: 0; margin: 0; color: var(--dsw-alias-label-secondary); font-size: var(--dsh-content-font-size, 14px); font-weight: 400; line-height: 24px; white-space: nowrap; }
+.name { overflow: hidden; color: var(--dsw-alias-label-primary); font-weight: 500; text-overflow: ellipsis; }
+.dot { flex: none; width: 2px; height: 2px; margin: 0 8px; border-radius: 1px; background: var(--dsw-alias-label-caption); }
+
+.reason { margin: 0 0 4px 22px; color: var(--dsw-alias-label-tertiary); font-size: var(--dsh-content-font-size-secondary, 13px); line-height: 20px; }
+.body { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.text, .hint { color: var(--dsw-alias-label-tertiary); }
+.prompt { color: var(--dsw-alias-label-primary); font-family: var(--ds-font-family-code); white-space: pre-wrap; }
+.warn.warn { color: var(--dsw-alias-state-warn-label); }
+.error { color: var(--dsw-alias-state-error-primary); }
+/* Reversed, so it stays at its last line when text arrives or the screen folds. */
+.log { display: flex; flex-direction: column-reverse; max-height: calc(10 * 18px + 16px); margin: 0; overflow: auto; padding: 8px 10px; border: .5px solid var(--dsw-alias-border-l1); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-secondary); font-family: var(--ds-font-family-code); font-size: 12px; line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.answer { display: flex; gap: 8px; }
+.input { flex: 1; min-width: 0; }
+.foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; min-height: 28px; }
+.output.output { flex: none; width: auto; }
+.foot .hint { order: 1; }
+.foot .actions { order: 2; }
+.actions { display: flex; flex: none; justify-content: flex-end; gap: 8px; margin-left: auto; }
+.button { white-space: nowrap; }
+.answer .button { height: 32px; }
+
+.fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 200px); gap: 8px; }
+.wide { grid-column: 1 / -1; }
+.full { box-sizing: border-box; width: 100%; }
+.select, .notes { box-sizing: border-box; width: 100%; min-width: 0; height: 32px; padding: 0 8px; border: .5px solid var(--dsw-alias-border-l4); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); font: inherit; font-size: 14px; line-height: 22px; }
+.select { padding-right: 24px; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23888' stroke-width='1.25'%3E%3Cpath d='m4.5 6.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E"); background-position: right 6px center; background-repeat: no-repeat; }
+.select:has(> option[value='']:checked) { color: var(--dsw-alias-label-tertiary); }
+.notes { height: auto; min-height: 54px; padding: 4px 8px; resize: vertical; }
+.notes::placeholder { color: var(--dsw-alias-label-tertiary); }
+.select:focus-visible, .notes:focus-visible { border-color: var(--dsw-alias-state-business-primary); outline: none; }
+.field { display: flex; flex-direction: column; gap: 4px; min-width: 0; color: var(--dsw-alias-label-secondary); }
+.options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.submit { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.more.more { flex: 1; width: auto; min-width: 0; }
+.more.more[data-open] { flex-basis: 100%; }
+.more .options { padding-top: 8px; }
+.summary { flex: 0 1 auto; min-width: 0; overflow: hidden; font-size: var(--dsh-content-font-size-secondary, 13px); text-overflow: ellipsis; white-space: nowrap; }
+
+.details { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 0; }
+.details dt { color: var(--dsw-alias-label-tertiary); }
+.details dd { min-width: 0; margin: 0; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
+.pre { white-space: pre-wrap; }
+.card summary { color: var(--dsw-alias-label-tertiary); cursor: pointer; }
+.card details > :not(summary) { margin-top: 4px; }
+
+@media (max-width: 600px) {
+  .fields, .options { grid-template-columns: minmax(0, 1fr); }
+  .foot .hint { flex-basis: 100%; order: -1; }
+}
+
+/* A finger needs 44px. iOS zooms the page into any field below 16px. */
+@media (pointer: coarse) {
+  .card.card { gap: 6px; }
+  .body { gap: 4px; }
+  .input.input, .full.full, .select, .button.button { height: 44px; }
+  .select, .notes { font-size: 16px; }
+  .toggle.toggle { height: 44px; }
+  .submit { margin-top: 4px; }
+  .foot { min-height: 44px; }
+  /* Cancel alone has no visible edge, so its touch area may use the card's padding. */
+  .answer + .foot:has(.actions > :only-child) { margin-bottom: -10px; }
+}
