@@ -15,17 +15,17 @@ export interface Placement {
 
 /** Null when no coordinate is finite. */
 export function boundsOf(positions: Float32Array): Bounds | null {
-  let ax = Infinity, ay = Infinity, az = Infinity, bx = -Infinity, by = -Infinity, bz = -Infinity
-  for (let i = 0; i < positions.length; i += 3) {
+  let ax = positions[0] ?? NaN, ay = positions[1] ?? NaN, az = positions[2] ?? NaN, bx = ax, by = ay, bz = az
+  for (let i = 3; i < positions.length; i += 3) {
     const x = positions[i]!, y = positions[i + 1]!, z = positions[i + 2]!
-    if (x < ax) ax = x
-    if (x > bx) bx = x
-    if (y < ay) ay = y
-    if (y > by) by = y
-    if (z < az) az = z
-    if (z > bz) bz = z
+    if (x < ax) ax = x; else if (x > bx) bx = x
+    if (y < ay) ay = y; else if (y > by) by = y
+    if (z < az) az = z; else if (z > bz) bz = z
   }
-  return [ax, ay, az, bx, by, bz].every(Number.isFinite) ? { low: [ax, ay, az], high: [bx, by, bz] } : null
+  if ([ax, ay, az, bx, by, bz].every(Number.isFinite)) return { low: [ax, ay, az], high: [bx, by, bz] }
+  // Rare: some atom has no usable position. It is not drawn, so measure the others.
+  const usable = Array.from({ length: positions.length / 3 }, (_, atom) => storedAt(positions, atom)).filter(point => point.every(Number.isFinite))
+  return usable.length === 0 || usable.length === positions.length / 3 ? null : boundsOf(Float32Array.from(usable.flat()))
 }
 
 export function placementOf(cell: Cell | undefined, bounds: Bounds, style: Pick<AtomViewStyle, 'wrap' | 'clip'>): Placement {
@@ -90,6 +90,6 @@ export function enclosing(bounds: Bounds, { cell }: Placement, wrapped: boolean,
 }
 
 /** Atoms shrink to show what the other representations are for. */
-export const REPRESENTATION_SCALE: Record<Representation, number> = { spheres: 1, 'ball-and-stick': 0.4, points: 0.5 }
+export const REPRESENTATION_SCALE: Record<Representation, number> = { spheres: 1, 'ball-and-stick': 0.45, points: 0.5 }
 /** Å at `radiusScale` 1. */
-export const BOND_RADIUS = 0.17
+export const BOND_RADIUS = 0.11

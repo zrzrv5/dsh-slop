@@ -69,6 +69,7 @@ export class AtomRenderer implements AtomView {
   private sample = 0
   private inFlight = 0
   private lastFinish = 0
+  private lastMoving = -Infinity
   private transition: { from: CameraState; to: CameraState; start: number } | null = null
   private announce = false
   /** Still framed by the last `fit`, so a resize or `look` frames again. */
@@ -88,8 +89,9 @@ export class AtomRenderer implements AtomView {
     // Three objects need no order, and sorting would measure every atom.
     this.renderer.sortObjects = false
     this.renderer.setPixelRatio(1)
-    this.canAverage = gl.getExtension('EXT_color_buffer_half_float') !== null || gl.getExtension('EXT_color_buffer_float') !== null
-    this.atoms = new Atoms(gl.getExtension('EXT_conservative_depth') !== null)
+    const extensions = this.enableExtensions()
+    this.canAverage = extensions.average
+    this.atoms = new Atoms(extensions.conservativeDepth)
     this.pipeline = new Pipeline(this.renderer, this.atoms, this.overlay)
     this.bonds = new BondFinder(bonds => { this.atoms.setBonds(bonds); this.redraw() })
     this.controls = new Controls(canvas, {
@@ -274,6 +276,12 @@ export class AtomRenderer implements AtomView {
 
   private species(): readonly SpeciesStyle[] { return speciesStyles(this.current, this.shown) }
 
+  /** A restored context starts with every extension off, so this runs again then. */
+  private enableExtensions(): { readonly average: boolean; readonly conservativeDepth: boolean } {
+    const on = (name: string): boolean => this.gl.getExtension(name) !== null, half = on('EXT_color_buffer_half_float'), float = on('EXT_color_buffer_float')
+    return { average: half || float, conservativeDepth: on('EXT_conservative_depth') }
+  }
+
   private readonly onLost = (): void => {
     this.lost = true
     this.inFlight = 0
@@ -284,6 +292,7 @@ export class AtomRenderer implements AtomView {
 
   private readonly onRestored = (): void => {
     this.lost = false
+    this.enableExtensions()
     this.redraw()
     this.emit('context', 'ready')
   }
@@ -376,10 +385,14 @@ export class AtomRenderer implements AtomView {
     this.timing.scale = tier.scale
     this.timing.samples = sample === null ? 0 : sample + 1
     this.timing.frames++
-    this.time(start, moving ? 'moving' : 'still')
+    if (moving) {
+      const interval = start - this.lastMoving
+      this.lastMoving = start
+      this.time(start, ms => { this.governor.recordMoving(ms, interval) })
+    } else this.time(start, ms => { this.governor.recordStill(ms) })
   }
 
-  private time(start: number, kind: 'moving' | 'still'): void {
+  private time(start: number, done: (gpuMs: number) => void): void {
     const { gl } = this, fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
     if (fence === null) return
     gl.flush()
@@ -395,7 +408,7 @@ export class AtomRenderer implements AtomView {
       // A hidden or suspended page delays timers, which says nothing about the GPU.
       if (document.hidden || ms > 1000) return
       this.timing.gpuMs = ms
-      this.governor.record(kind, ms)
+      done(ms)
     }
     setTimeout(poll, 0)
   }

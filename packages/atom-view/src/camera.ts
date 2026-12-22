@@ -89,6 +89,8 @@ export function fitTo(state: CameraState, points: readonly Vec3[], radius: numbe
   }
   // Slope from the camera axis to the edge of the free area in each direction.
   const across = HALF_VIEW * area.width / short / FIT_MARGIN, along = HALF_VIEW * area.height / short / FIT_MARGIN
+  // The same measure from the canvas centre to the centre of the free area.
+  const aside = HALF_VIEW * (area.x * 2 + area.width - viewport.width) / short, above = HALF_VIEW * (viewport.height - area.y * 2 - area.height) / short
   const x = range(local.map(point => point[0])), y = range(local.map(point => point[1])), z = range(local.map(point => point[2]))
   let cx = x.middle, cy = y.middle, distance = Math.max(MIN_EXTENT / HALF_VIEW, (x.half + radius) / across, (y.half + radius) / along)
   if (state.projection === 'perspective') {
@@ -98,13 +100,12 @@ export function fitTo(state: CameraState, points: readonly Vec3[], radius: numbe
       const seen = (k: 0 | 1, center: number): { middle: number; half: number } => range(local.flatMap(point =>
         [-radius, radius].map(edge => (point[k] - center + edge) / (distance - (point[2] - z.middle)))))
       const h = seen(0, cx), v = seen(1, cy)
-      cx += h.middle * distance; cy += v.middle * distance
+      cx += (h.middle - aside) * distance; cy += (v.middle - above) * distance
       distance = Math.max(z.half + radius * 2, MIN_EXTENT / HALF_VIEW, distance * Math.max(h.half / across, v.half / along))
     }
-  }
+  } else { cx -= aside * distance; cy -= above * distance }
   const target = add(add(times(axes.right, cx), axes.up, cy), axes.back, z.middle)
-  const fitted: CameraState = { ...state, target, position: add(target, axes.back, distance), up: axes.up, zoom: 1 }
-  return pan(fitted, area.x + area.width / 2 - viewport.width / 2, area.y + area.height / 2 - viewport.height / 2, viewport)
+  return { ...state, target, position: add(target, axes.back, distance), up: axes.up, zoom: 1 }
 }
 
 const quaternionOf = ({ right, up, back }: Axes): Quaternion =>

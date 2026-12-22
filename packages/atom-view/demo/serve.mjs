@@ -12,12 +12,14 @@ const bundle = (entry, outDir, minify) => build({
   cwd: here, config: false, entry, outDir, format: 'esm', platform: 'browser', dts: false, minify, logLevel: 'warn', fixedExtension: false,
   deps: { alwaysBundle: [/.*/], onlyBundle: false },
 })
-await bundle({ main: join(here, 'main.ts') }, join(out, 'demo'), false)
 if (process.argv.includes('--size')) {
   await bundle({ index: join(here, '../src/index.ts') }, join(out, 'package'), true)
   const code = await readFile(join(out, 'package/index.js'))
   console.log(`package with three.js: ${(code.length / 1024).toFixed(0)} KiB minified, ${(gzipSync(code).length / 1024).toFixed(0)} KiB gzip`)
+  await rm(out, { recursive: true, force: true })
+  process.exit(0)
 }
+await bundle({ main: join(here, 'main.ts') }, join(out, 'demo'), false)
 const server = createServer(async (request, response) => {
   const path = new URL(request.url, 'http://localhost').pathname
   try {

@@ -19,19 +19,24 @@ const TIERS: readonly Tier[] = [
 ]
 const STILL: Tier = { scale: 1, taps: 16, occlusionScale: 1 }
 
-/** Leaves room in a 60 Hz frame for the page and the compositor. */
-const TOO_SLOW_MS = 12
-const COMFORTABLE_MS = 6
+/**
+ * A tier is too expensive when frames come further apart than this and the GPU was busy for most of that time.
+ * GPU time alone misleads: a lightly loaded GPU lowers its clock and takes most of a frame while missing none.
+ */
+const LATE_MS = 21
+const BUSY = 0.75
 /** Longest time a still picture may spend sharpening. */
 const SHARPEN_BUDGET_MS = 700
 const SAMPLES = 16
 
 export class Governor {
   private level = 1
-  private average = 0
+  private interval = 0
+  private gpu = 0
   private seen = 0
   /** Frames to stay before trying a better tier; doubles whenever that attempt fails. */
   private patience = 45
+  private trying = false
   private stillMs = 0
 
   moving(quality: Quality, devicePixelRatio: number): Tier {
@@ -46,24 +51,29 @@ export class Governor {
     return { tier: STILL, samples: this.stillMs === 0 ? SAMPLES : Math.max(2, Math.min(SAMPLES, Math.floor(SHARPEN_BUDGET_MS / this.stillMs))) }
   }
 
-  /** `ms` is how long the GPU took to finish one frame of the given kind. */
-  record(kind: 'moving' | 'still', ms: number): void {
-    if (kind === 'still') { this.stillMs = this.stillMs === 0 ? ms : this.stillMs * 0.7 + ms * 0.3; return }
-    this.average = this.seen === 0 ? ms : this.average * 0.8 + ms * 0.2
+  recordStill(gpuMs: number): void { this.stillMs = this.stillMs === 0 ? gpuMs : this.stillMs * 0.7 + gpuMs * 0.3 }
+
+  /** One finished moving frame: GPU time, and time since the moving frame before it. */
+  recordMoving(gpuMs: number, interval: number): void {
+    // The first frame after a pause says nothing about pace.
+    if (interval > 400) return
+    const weight = this.seen === 0 ? 1 : 0.2
+    this.interval += (interval - this.interval) * weight
+    this.gpu += (gpuMs - this.gpu) * weight
     this.seen++
-    if (this.seen >= 6 && this.average > TOO_SLOW_MS && this.level < TIERS.length - 1) {
-      if (this.improved) this.patience = Math.min(1440, this.patience * 2)
-      this.change(this.average > TOO_SLOW_MS * 2 ? 2 : 1, false)
-    } else if (this.seen >= this.patience && this.average < COMFORTABLE_MS && this.level > 0) this.change(-1, true)
+    const busy = this.gpu > this.interval * BUSY
+    if (this.seen >= 8 && this.interval > LATE_MS && busy) {
+      if (this.trying) this.patience = Math.min(2880, this.patience * 2)
+      this.change(this.interval > LATE_MS * 2 ? 2 : 1, false)
+    } else if (this.seen >= this.patience && this.level > 0 && (this.interval < LATE_MS || !busy)) this.change(-1, true)
   }
 
-  /** The scene or canvas changed enough that earlier timings say little. */
-  reset(): void { this.level = 1; this.seen = 0; this.patience = 45; this.improved = false; this.stillMs = 0 }
+  /** The scene changed enough that earlier timings say little. */
+  reset(): void { this.level = 1; this.seen = 0; this.patience = 45; this.trying = false; this.stillMs = 0 }
 
-  private improved = false
-  private change(by: number, improved: boolean): void {
+  private change(by: number, trying: boolean): void {
     this.level = Math.max(0, Math.min(TIERS.length - 1, this.level + by))
-    this.improved = improved
+    this.trying = trying
     this.seen = 0
   }
 }
