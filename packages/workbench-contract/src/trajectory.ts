@@ -30,6 +30,8 @@ export interface Frame {
   readonly step?: number
   /** Cartesian xyz, `atomCount * 3`, in topology order and as stored: never silently wrapped. */
   readonly positions: Float32Array
+  /** Largest error in Å that transport added to any one coordinate. Absent when positions are as the reader produced them. */
+  readonly tolerance?: number
   readonly cell?: Cell
   /** Present only when this frame's atoms differ from the trajectory's topology. */
   readonly topology?: Topology

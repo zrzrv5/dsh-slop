@@ -28,7 +28,8 @@ export interface AtomViewStyle {
   readonly showAxes: boolean
   /** Wrap drawn positions into the cell. Data and measurements are unaffected. */
   readonly wrap: boolean
-  readonly clip?: ClipPlane
+  /** Null draws everything. */
+  readonly clip: ClipPlane | null
   readonly quality: Quality
   /** `#rrggbb`, or null for a transparent canvas. */
   readonly background: string | null
@@ -50,11 +51,16 @@ export interface CameraState {
 }
 
 export interface AtomViewEvents {
+  /** Fires for user input, programmatic changes, and each step of an animated `fit` or `look`. */
   camera: CameraState
   /** `lost` after a WebGL context loss; `ready` once the view has restored itself. */
   context: 'ready' | 'lost'
 }
 
+/**
+ * The view handles pointer input on its canvas: drag to rotate, wheel or pinch to zoom, right-drag or two fingers to pan.
+ * It attaches no keyboard handlers; the UI owns keys and drives `camera` and `look`.
+ */
 export interface AtomView {
   /** Replace atoms and cell. Keeps the camera unless `fit` is true. */
   setTopology(topology: Topology, options?: { readonly fit?: boolean }): void
@@ -79,6 +85,7 @@ export interface AtomView {
   dispose(): void
 }
 
+/** @throws Error when the browser cannot provide WebGL2. */
 export type CreateAtomView = (canvas: HTMLCanvasElement, style?: Partial<AtomViewStyle>) => AtomView
 
 /** Å distance; the nearest periodic image is used along periodic axes when a cell is given. */

@@ -14,7 +14,7 @@ describe('frame codec', () => {
   it('keeps quantized positions within half a step of the extent, and flat axes exact', () => {
     const decoded = decodeFrame(encodeFrame(frame, 'quantized'))
     frame.positions.forEach((value, i) => expect(Math.abs(decoded.positions[i]! - value)).toBeLessThanOrEqual([255.25, 0, 2][i % 3]! / 65535 / 2 + 2e-5))
-    expect({ ...decoded, positions: undefined }).toEqual({ ...frame, positions: undefined })
+    expect({ ...decoded, positions: undefined }).toEqual({ ...frame, positions: undefined, tolerance: 255.25 / 65535 / 2 })
   })
   it('decodes from an unaligned slice of a larger buffer', () => {
     const message = encodeFrame(frame, 'exact'), padded = new Uint8Array(message.length + 1)
