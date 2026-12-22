@@ -1,4 +1,4 @@
-import ssh2, { type Client as SshClient, type SFTPWrapper } from 'ssh2'
+import ssh2, { type Client as SshClient, type ClientChannel, type SFTPWrapper } from 'ssh2'
 import { canonicalSha256, connectionLeaseIdSchema, createUuidV7, machineIdSchema, type ConnectionLeaseId, type MachineId, type PrincipalId, type Sha256 } from '@dsh-slop/core'
 import { profileIdentityDigest, SshConnectionError, verifyPinnedTrust, type OpenSshBroker } from './ssh-broker.ts'
 import type { AuthFlowSeam, ConnectionLeaseRecord, ConnectionProfileSource, ConnectionState, SshConnectionProfile } from './types.ts'
@@ -21,7 +21,8 @@ interface Connection {
   lastUsed: number
 }
 
-export type SshBroker = Pick<OpenSshBroker, keyof OpenSshBroker>
+/** What both transports offer. Opening extra channels differs: argv for OpenSSH, streams for `ssh2`. */
+export type SshBroker = Omit<Pick<OpenSshBroker, keyof OpenSshBroker>, 'sessionArgv'>
 
 /** Windows transport: one SSH connection, independent exec/SFTP channels, no WSL. */
 export class NativeSshBroker implements SshBroker {
@@ -39,6 +40,35 @@ export class NativeSshBroker implements SshBroker {
     const connection = await this.current(machineId)
     await this.verifyTrust(connection)
     if (connection.state !== 'ready') await this.establish(connection)
+    return await this.grantLease(connection, principalId)
+  }
+
+  async leaseReady(machineId: MachineId, principalId: PrincipalId): Promise<ConnectionLeaseRecord> {
+    const { state } = await this.reconcileStatus(machineId)
+    const connection = this.connections.get(machineId)
+    if (state !== 'ready' || connection === undefined) throw new SshConnectionError('CONNECTION_UNAVAILABLE', 'The Machine has no ready connection.')
+    return await this.grantLease(connection, principalId)
+  }
+
+  renewReadyLease(id: ConnectionLeaseId, principalId: PrincipalId): void {
+    const connection = this.leases.get(id), lease = connection?.leases.get(id)
+    if (connection !== undefined && lease?.ownerPrincipalId === principalId && connection.state === 'ready') this.renewLease(connection, lease)
+  }
+
+  async currentIdentity(machineId: MachineId): Promise<Sha256 | undefined> {
+    const profile = this.lifetime.signal.aborted ? undefined : await this.profiles.get(machineId)
+    return profile === undefined ? undefined : this.identity(profile)
+  }
+
+  private renewLease(connection: Connection, lease: ConnectionLeaseRecord): ConnectionLeaseRecord {
+    const renewed = { ...lease, expiresAt: new Date(Date.now() + connection.profile.idleTimeoutSeconds * 1000).toISOString() }
+    connection.leases.set(lease.id, renewed)
+    connection.lastUsed = Date.now()
+    return renewed
+  }
+
+  private async grantLease(connection: Connection, principalId: PrincipalId): Promise<ConnectionLeaseRecord> {
+    const { machineId } = connection.profile
     this.assertCurrent(connection)
     for (const lease of connection.leases.values()) if (Date.parse(lease.expiresAt) <= Date.now()) await this.release(lease.id)
     if (connection.leases.size >= connection.profile.concurrencyLimit) throw new SshConnectionError('CONNECTION_UNAVAILABLE', 'The Machine connection channel limit is reached.')
@@ -85,12 +115,7 @@ export class NativeSshBroker implements SshBroker {
     const connection = this.leases.get(id), lease = connection?.leases.get(id)
     if (lease === undefined || connection === undefined || lease.ownerPrincipalId !== principalId) throw new SshConnectionError('CONNECTION_UNAVAILABLE', 'The connection lease is unavailable for this principal.')
     await this.reconcileStatus(lease.machineId, signal)
-    if (connection.state === 'ready' && this.leases.get(id) === connection) {
-      const renewed = { ...lease, expiresAt: new Date(Date.now() + connection.profile.idleTimeoutSeconds * 1000).toISOString() }
-      connection.leases.set(id, renewed)
-      connection.lastUsed = Date.now()
-      return renewed
-    }
+    if (connection.state === 'ready' && this.leases.get(id) === connection) return this.renewLease(connection, lease)
     await this.release(id, principalId)
     return await this.connect(lease.machineId, principalId)
   }
@@ -118,6 +143,36 @@ export class NativeSshBroker implements SshBroker {
         else if (error) reject(new SshConnectionError('CONNECTION_UNAVAILABLE', 'The server could not open SFTP.'))
         else resolve(sftp)
       })
+    })
+  }
+
+  /**
+   * One more session channel. Cancelling abandons only this channel: the connection
+   * also carries the Agent's work, so a stalled request must not close it.
+   */
+  async openSession(id: ConnectionLeaseId, principalId: PrincipalId, session: Readonly<{ kind: 'subsystem'; name: 'sftp' } | { kind: 'terminal'; command?: string; cols: number; rows: number }>, signal?: AbortSignal): Promise<ClientChannel> {
+    const client = await this.clientForLease(id, principalId)
+    signal?.throwIfAborted()
+    return await new Promise((resolve, reject) => {
+      const lost = (): void => { cleanup(); reject(new SshConnectionError('CONNECTION_UNAVAILABLE', 'The SSH connection closed.')) }
+      const abort = (): void => { cleanup(); reject(signal?.reason) }
+      const cleanup = (): void => { client.removeListener('close', lost); signal?.removeEventListener('abort', abort) }
+      client.once('close', lost)
+      signal?.addEventListener('abort', abort, { once: true })
+      const opened = (error: Error | undefined, channel: ClientChannel): void => {
+        cleanup()
+        if (error) reject(error)
+        else if (signal?.aborted === true) channel.close()
+        else resolve(channel)
+      }
+      try {
+        if (session.kind === 'subsystem') client.subsys(session.name, opened)
+        else {
+          const pty = { term: 'xterm-256color', cols: session.cols, rows: session.rows, width: 0, height: 0 }
+          if (session.command === undefined) client.shell(pty, opened)
+          else client.exec(session.command, { pty }, opened)
+        }
+      } catch (error) { cleanup(); reject(error) }
     })
   }
 

@@ -161,6 +161,51 @@ export class OpenSshBroker {
       connection.connectPromise ??= this.establish(connection, timeoutSeconds).finally(() => { if (connection !== undefined) connection.connectPromise = undefined })
       await connection.connectPromise
     }
+    return this.grantLease(connection, principalId)
+  }
+
+  /**
+   * Lease a connection that is already authenticated. Unlike {@link connect}, this never
+   * opens one: without a responding app-owned master it fails.
+   */
+  async leaseReady(machineId: MachineId, principalId: PrincipalId): Promise<ConnectionLeaseRecord> {
+    const { state } = await this.reconcileStatus(machineId)
+    const connection = this.connections.get(machineId)
+    if (state !== 'ready' || connection === undefined) throw new SshConnectionError('CONNECTION_UNAVAILABLE', 'The Machine has no ready connection.')
+    return this.grantLease(connection, principalId)
+  }
+
+  /** Extend a lease while its connection is ready; never reconnects. */
+  renewReadyLease(id: ConnectionLeaseId, principalId: PrincipalId): void {
+    const connection = this.leaseIndex.get(id)
+    const lease = connection?.leases.get(id)
+    if (connection !== undefined && lease?.ownerPrincipalId === principalId && connection.state === 'ready') this.renewLease(connection, lease)
+  }
+
+  /** Identity of the Machine's current connection settings; undefined when it has none. */
+  async currentIdentity(machineId: MachineId): Promise<Sha256 | undefined> {
+    const profile = this.closed ? undefined : await this.profiles.get(machineId)
+    return profile === undefined ? undefined : profileIdentityDigest(profile)
+  }
+
+  /**
+   * Local argv for one more session on the leased app-owned master. The command reads no
+   * SSH configuration and its only route to the network is a proxy that fails, so a
+   * vanished master ends it instead of starting another login.
+   */
+  sessionArgv(id: ConnectionLeaseId, principalId: PrincipalId, session: Readonly<{ kind: 'subsystem'; name: 'sftp' } | { kind: 'terminal'; command?: string }>): readonly string[] {
+    const { profile, socketPath } = this.requireLease(id, principalId)
+    if (socketPath === undefined) throw new SshConnectionError('CONNECTION_UNAVAILABLE', 'The connection is not managed by DSH-SLOP.')
+    safeAlias(profile.alias)
+    const base = ['ssh', '-F', 'none', '-o', `ControlPath=${socketPath}`, '-o', 'ControlMaster=no', '-o', 'ProxyCommand=false', '-o', 'BatchMode=yes', '-o', 'LogLevel=ERROR']
+    return session.kind === 'subsystem'
+      ? [...base, '-T', '-s', '--', profile.alias, session.name]
+      // Without an escape character, typed text can never control the local client.
+      : [...base, '-e', 'none', '-tt', '--', profile.alias, ...(session.command === undefined ? [] : [session.command])]
+  }
+
+  private grantLease(connection: LiveConnection, principalId: PrincipalId): ConnectionLeaseRecord {
+    const { profile, identityDigest } = connection
     if (this.closed) throw new SshConnectionError('CONNECTION_UNAVAILABLE', 'Machine component is disabled.')
     if (connection.channels >= profile.concurrencyLimit) throw new SshConnectionError('CONNECTION_UNAVAILABLE', 'The Machine connection channel limit is reached.')
     const id = connectionLeaseIdSchema.parse(uuidV7Like())
@@ -168,7 +213,7 @@ export class OpenSshBroker {
     const lease: ConnectionLeaseRecord = {
       id,
       ownerPrincipalId: principalId,
-      machineId,
+      machineId: profile.machineId,
       identityDigest,
       acquiredAt,
       expiresAt: new Date(Date.now() + profile.idleTimeoutSeconds * 1_000).toISOString(),
