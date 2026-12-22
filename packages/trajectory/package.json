@@ -14,12 +14,14 @@
     "./package.json": "./package.json"
   },
   "files": [
-    "dist"
+    "dist",
+    "!dist/.tsbuildinfo"
   ],
   "scripts": {
-    "build": "tsdown src/index.ts --format esm --dts --out-dir dist",
+    "build": "tsdown",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run tests"
+    "test": "vitest run tests",
+    "bench": "node scripts/bench.mjs"
   },
   "dependencies": {
     "@dsh-slop/workbench-contract": "workspace:*"
