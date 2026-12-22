@@ -10,6 +10,8 @@ A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin tha
 
 Coding tools are moving from the editor to the chat, and checking now mostly means reading diffs. Simulation mistakes rarely show up in a diff. Overlapping atoms, a wrong cell, a structure that fell apart: you see them as soon as you play the trajectory. The harder that is to do, the less often people do it.
 
+<img src="docs/images/viewer.gif" width="800" alt="A melting NaCl crystal in the viewer: playing it, rotating it, cutting it open and measuring a distance">
+
 So DSH-SLOP puts files, inputs and trajectories next to the Chat. It also fills three other gaps agents have on a cluster:
 
 | | The gap | What DSH-SLOP does |
