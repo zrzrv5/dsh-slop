@@ -30,6 +30,8 @@ export interface Frame {
   readonly step?: number
   /** Cartesian xyz, `atomCount * 3`, in topology order and as stored: never silently wrapped. */
   readonly positions: Float32Array
+  /** Largest error in Å that transport added to any one coordinate. Absent when positions are as the reader produced them. */
+  readonly tolerance?: number
   readonly cell?: Cell
   /** Present only when this frame's atoms differ from the trajectory's topology. */
   readonly topology?: Topology
@@ -70,6 +72,8 @@ export interface TrajectoryProgress {
   /** Exact once `complete`; before that a projection, or undefined when none is sensible. */
   readonly estimatedFrames?: number
   readonly complete: boolean
+  /** Set when indexing stopped early; `complete` stays false. Frames below `indexedFrames` stay readable, later ones reject with this error. */
+  readonly failure?: { readonly source: string; readonly message: string }
   readonly notices: readonly TrajectoryNotice[]
   /** First frame of each source after the first, for timeline marks. */
   readonly sourceStarts: readonly number[]

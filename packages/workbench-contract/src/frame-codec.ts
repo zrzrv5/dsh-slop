@@ -75,12 +75,13 @@ export function decodeFrame(message: Uint8Array): Frame {
     return start
   }
   const count = meta.atoms * 3
-  let positions: Float32Array
+  let positions: Float32Array, tolerance: number | undefined
   if (meta.encoding === 'exact') positions = new Float32Array(data.buffer, take(count * 4), count).slice()
   else {
     const packed = new Uint16Array(data.buffer, take(count * 2), count)
     const { min, extent } = meta
     if (min?.length !== 3 || extent?.length !== 3) throw new RangeError('Quantized frame has no bounds')
+    tolerance = Math.max(...extent) / 65535 / 2
     positions = new Float32Array(count)
     for (let i = 0; i < count; i++) positions[i] = min[i % 3]! + packed[i]! / 65535 * extent[i % 3]!
   }
@@ -92,6 +93,7 @@ export function decodeFrame(message: Uint8Array): Frame {
   }
   return {
     index: meta.index, positions,
+    ...(tolerance === undefined ? {} : { tolerance }),
     ...(meta.step === undefined ? {} : { step: meta.step }),
     ...(meta.cell === undefined ? {} : { cell: meta.cell }),
     ...(meta.scalars === undefined ? {} : { scalars: meta.scalars }),

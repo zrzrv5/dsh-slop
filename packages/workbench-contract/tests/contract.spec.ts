@@ -14,7 +14,7 @@ describe('frame codec', () => {
   it('keeps quantized positions within half a step of the extent, and flat axes exact', () => {
     const decoded = decodeFrame(encodeFrame(frame, 'quantized'))
     frame.positions.forEach((value, i) => expect(Math.abs(decoded.positions[i]! - value)).toBeLessThanOrEqual([255.25, 0, 2][i % 3]! / 65535 / 2 + 2e-5))
-    expect({ ...decoded, positions: undefined }).toEqual({ ...frame, positions: undefined })
+    expect({ ...decoded, positions: undefined }).toEqual({ ...frame, positions: undefined, tolerance: 255.25 / 65535 / 2 })
   })
   it('decodes from an unaligned slice of a larger buffer', () => {
     const message = encodeFrame(frame, 'exact'), padded = new Uint8Array(message.length + 1)
@@ -38,6 +38,14 @@ describe('mock trajectory', () => {
     expect(mock.progress.complete).toBe(false)
     expect((await mock.frame(0)).positions).toHaveLength(300)
     await expect(mock.frame(10)).rejects.toThrow(RangeError)
+    mock.close()
+  })
+  it('keeps indexed frames readable after indexing fails', async () => {
+    const mock = mockTrajectory({ atoms: 10, frames: 10, loadRate: 1000, failAt: 4 })
+    await new Promise<void>(resolve => { mock.onProgress(progress => { if (progress.failure !== undefined) resolve() }) })
+    expect(mock.progress).toMatchObject({ indexedFrames: 4, complete: false })
+    expect((await mock.frame(3)).index).toBe(3)
+    await expect(mock.frame(4)).rejects.toThrow('byte 1024')
     mock.close()
   })
 })
