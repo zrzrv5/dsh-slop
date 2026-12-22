@@ -17,6 +17,7 @@
     "test": "vitest run tests"
   },
   "dependencies": {
+    "@dsh-slop/workbench-contract": "workspace:*",
     "@dsh-slop/core": "workspace:*",
     "@dsh-slop/operations": "workspace:*",
     "ssh2": "1.17.0"

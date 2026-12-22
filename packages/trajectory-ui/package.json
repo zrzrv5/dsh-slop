@@ -1,0 +1,30 @@
+{
+  "name": "@dsh-slop/trajectory-ui",
+  "version": "0.0.1",
+  "description": "Trajectory viewer for the sidebar and Chat",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.mjs",
+  "types": "dist/index.d.mts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown src/index.ts --format esm --dts --out-dir dist --platform browser",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run tests"
+  },
+  "dependencies": {
+    "@dsh-slop/workbench-contract": "workspace:*",
+    "@dsh-slop/atom-view": "workspace:*",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  }
+}

@@ -1,0 +1,85 @@
+/** Framework-free renderer. Implemented by `@dsh-slop/atom-view`; driven by `@dsh-slop/trajectory-ui`. */
+import type { Cell, Frame, Topology } from './trajectory.ts'
+
+export type Representation = 'spheres' | 'ball-and-stick' | 'points'
+export type ViewDirection = 'x' | 'y' | 'z' | '-x' | '-y' | '-z' | 'iso'
+export type Quality = 'auto' | 'high' | 'fast'
+
+export interface SpeciesStyle {
+  /** `#rrggbb`. */
+  readonly color: string
+  /** Å before `radiusScale`. */
+  readonly radius: number
+  readonly visible: boolean
+}
+
+export interface ClipPlane {
+  /** Fractional axis of the cell, or of the bounds when there is no cell. */
+  readonly axis: 'a' | 'b' | 'c'
+  readonly min: number
+  readonly max: number
+}
+
+export interface AtomViewStyle {
+  readonly representation: Representation
+  readonly radiusScale: number
+  readonly species: readonly SpeciesStyle[]
+  readonly showCell: boolean
+  readonly showAxes: boolean
+  /** Wrap drawn positions into the cell. Data and measurements are unaffected. */
+  readonly wrap: boolean
+  readonly clip?: ClipPlane
+  readonly quality: Quality
+  /** `#rrggbb`, or null for a transparent canvas. */
+  readonly background: string | null
+  readonly theme: 'light' | 'dark'
+}
+
+export interface AtomPick {
+  /** Index in topology order. */
+  readonly atom: number
+  readonly position: readonly [number, number, number]
+}
+
+export interface CameraState {
+  readonly position: readonly [number, number, number]
+  readonly target: readonly [number, number, number]
+  readonly up: readonly [number, number, number]
+  readonly zoom: number
+  readonly projection: 'orthographic' | 'perspective'
+}
+
+export interface AtomViewEvents {
+  camera: CameraState
+  /** `lost` after a WebGL context loss; `ready` once the view has restored itself. */
+  context: 'ready' | 'lost'
+}
+
+export interface AtomView {
+  /** Replace atoms and cell. Keeps the camera unless `fit` is true. */
+  setTopology(topology: Topology, options?: { readonly fit?: boolean }): void
+  /** Draw a frame. Cheap enough to call at display rate; the latest call wins. */
+  setFrame(frame: Frame): void
+  setStyle(style: Partial<AtomViewStyle>): void
+  readonly style: AtomViewStyle
+  /** Highlighted atoms, in measurement order. */
+  setSelection(atoms: readonly number[]): void
+  /** CSS pixels from the canvas's top left. Resolves to the front-most visible atom. */
+  pick(x: number, y: number): Promise<AtomPick | null>
+  /** CSS pixel position of an atom for HTML labels, or null when off screen. */
+  project(atom: number): readonly [number, number] | null
+  fit(options?: { readonly animate?: boolean }): void
+  look(direction: ViewDirection, options?: { readonly animate?: boolean }): void
+  camera: CameraState
+  resize(cssWidth: number, cssHeight: number, devicePixelRatio: number): void
+  /** PNG of the current view. */
+  capture(options?: { readonly scale?: number; readonly transparent?: boolean }): Promise<Blob>
+  on<K extends keyof AtomViewEvents>(event: K, listener: (value: AtomViewEvents[K]) => void): () => void
+  /** Releases the WebGL context at once so another view can use it. */
+  dispose(): void
+}
+
+export type CreateAtomView = (canvas: HTMLCanvasElement, style?: Partial<AtomViewStyle>) => AtomView
+
+/** Å distance; the nearest periodic image is used along periodic axes when a cell is given. */
+export type MeasureDistance = (a: readonly [number, number, number], b: readonly [number, number, number], cell?: Cell) => number

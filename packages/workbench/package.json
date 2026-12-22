@@ -1,0 +1,35 @@
+{
+  "name": "@dsh-slop/workbench",
+  "version": "0.0.1",
+  "description": "Machine files, editor, terminals and trajectory integration for DSH",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.mjs",
+  "types": "dist/index.d.mts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown src/index.ts --format esm --dts --out-dir dist",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run tests"
+  },
+  "dependencies": {
+    "@dsh-slop/workbench-contract": "workspace:*",
+    "@dsh-slop/execution": "workspace:*",
+    "@dsh-slop/trajectory": "workspace:*",
+    "@dsh-slop/trajectory-ui": "workspace:*",
+    "@codemirror/merge": "6.13.0",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.3",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  }
+}

@@ -18,6 +18,7 @@ The contract:
 - [Knowledge](knowledge.md)
 - [Queue](queue.md)
 - [Project work](project-work.md)
+- [Workbench](workbench.md) (in development)
 - [Standalone runtime and external configuration](runtime.md)
 - [Status and known limits](../status.md)
 

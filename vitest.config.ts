@@ -15,6 +15,10 @@ export default defineConfig({
     // resolving it to the authoritative source entry only in Vitest.
     alias: {
       '@deepseek-ai/dsh-client-ui-primitives/client': clientSource('@deepseek-ai/dsh-client-ui-primitives'),
+      '@dsh-slop/workbench-contract': fileURLToPath(new URL('./packages/workbench-contract/src/index.ts', import.meta.url)),
+      '@dsh-slop/trajectory-ui': fileURLToPath(new URL('./packages/trajectory-ui/src/index.ts', import.meta.url)),
+      '@dsh-slop/trajectory': fileURLToPath(new URL('./packages/trajectory/src/index.ts', import.meta.url)),
+      '@dsh-slop/atom-view': fileURLToPath(new URL('./packages/atom-view/src/index.ts', import.meta.url)),
       '@dsh-slop/core': fileURLToPath(new URL('./packages/core/src/index.ts', import.meta.url)),
       '@dsh-slop/execution': fileURLToPath(new URL('./packages/execution/src/index.ts', import.meta.url)),
       '@dsh-slop/knowledge/settings-bridge': fileURLToPath(new URL('./packages/knowledge/src/settings-bridge.ts', import.meta.url)),
