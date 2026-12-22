@@ -56,13 +56,21 @@ A page opens trajectories over one WebSocket with the same admission as the othe
 
 Only files on saved Machines can be opened, because the contract's `MachinePath` names nothing else.
 
+## Viewer
+
+The model gets the screen. One line names the file and its format. Pressing it opens the Data section of the controls, which holds Machine, atoms, cell, parts and notes. Only a lost connection, a reading that stopped or a failed frame puts a message over the model. A file that ends inside a frame is normal while a run is writing, so it is a note, marked by a dot on the name.
+
+- **Cell.** The lengths of a, b and c stand beside the outline of the cell and belong to the Cell switch. An edge that is short on screen, points at the viewer or has no room beside it gets none. Angles are in the Data section. A copied image contains the same labels.
+- **Another client.** When the page replaces the client of an open viewer or figure, for example because a run has written more, the frame, camera, settings and selection stay. A shorter trajectory shows its last frame. A different file needs a new component `key`.
+- **Quality.** Automatic, Best or Fast is chosen in the controls and kept in `localStorage`, because it depends on the device and not on the Host. It also holds for Chat. Fast draws atoms in one pass at one pixel per CSS pixel, without occlusion or accumulation. Automatic lowers resolution and occlusion while frames come late because of the GPU, and ends at the shading of Fast. It returns to a level that failed only after a growing number of frames and gives up after three failures, so the picture does not flicker. Time comes from `fenceSync`, or from the pace of frames where that fails, never from timer queries.
+
 ## Chat
 
 `slop_structure_view` measures one frame and returns the numbers to the Agent as text. The card shows the same numbers. No picture goes to the model and the Host renders nothing. Neither the text nor the card judges the structure.
 
 The card is a node of its own in the conversation, not a row in `tool.call.toolview`: DSH folds the tool rows of a finished turn, and the card has to stay visible. The tool call keeps its ordinary row.
 
-The card opens its file when it comes near the screen and draws a still image. WebGL starts only after a click. Browsers limit live WebGL contexts, so at most one Chat viewer is live and leaving it disposes the context. The card keeps the file versions it was made from and says when a file has changed since.
+The card opens its file when it comes near the screen and draws a still image, 160 px high in a narrow Chat and 200 px in a wider one. The host may set another height with `--stv-figure-height`. WebGL starts only when the picture is pressed. In 3D the picture may grow to 45% of the visible height, which an open keyboard reduces, and it shrinks again when 3D stops. Browsers limit live WebGL contexts, so at most one Chat viewer is live and leaving it disposes the context. The card keeps the file versions it was made from and says when a file has changed since.
 
 ## Layouts to support
 

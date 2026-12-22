@@ -17,6 +17,8 @@
 
 .selection, .statusLine > p { border: 1px solid var(--stv-line); background: var(--stv-chrome); box-shadow: var(--stv-shadow); }
 /* Without a box: text and icons stand on a halo of the page's colour. */
+/* Atoms fade a little behind the name and tools. */
+.viewport::after { content: ''; position: absolute; inset: 0 0 auto; height: 88px; background: linear-gradient(color-mix(in srgb, var(--stv-bg) 82%, transparent) 40%, transparent); pointer-events: none; }
 .title, .legend, .lengths { text-shadow: var(--stv-halo); }
 .tools svg, .gizmo { filter: drop-shadow(0 0 1.5px var(--stv-bg)) drop-shadow(0 0 1.5px var(--stv-bg)); }
 .title { max-width: 100%; font-size: 13px; font-weight: 600; line-height: 20px; }

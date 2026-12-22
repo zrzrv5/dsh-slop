@@ -160,7 +160,7 @@ function ReadyFigure(props: ReadyFigureProps): ReactElement {
 
   const feed = useMemo<FrameFeed>(() => ({ subscribe: () => () => {}, getSnapshot: () => ({ frame }) }), [frame])
   const { topology, sources } = client.header, unit = unitText(client.header.lengthUnit), name = baseName(props.name ?? sources[0] ?? ''), total = frameTotal(progress).text
-  const drawn = image !== undefined || frame !== undefined
+  const drawn = image !== undefined || frame !== undefined, trouble = failed && link !== 'lost' && !live ? t.frameFailed(formatCount(index + 1)) : undefined
   const open = (): void => {
     const seenFrom = view.current?.camera ?? camera
     onOpenInSidebar?.({ frame: running.current?.destination ?? index, settings, ...(seenFrom === undefined ? {} : { camera: seenFrom }) })
@@ -183,7 +183,7 @@ function ReadyFigure(props: ReadyFigureProps): ReactElement {
                 ? <img src={image} alt="" />
                 : frame !== undefined
                   ? <StillCanvas player={feed} topology={held?.client.header.topology ?? topology} settings={settings} theme={theme} unit={unit} camera={camera} />
-                  : !failed && <SourceState source={{ status: 'loading', ...(ready ? {} : { bytesRead: progress.bytesRead, bytesTotal: progress.bytesTotal }) }} t={t} onRetry={undefined} onSignIn={undefined} />}
+                  : failed ? <p className={css.nothing}>{trouble}</p> : <SourceState source={{ status: 'loading', ...(ready ? {} : { bytesRead: progress.bytesRead, bytesTotal: progress.bytesTotal }) }} t={t} onRetry={undefined} onSignIn={undefined} />}
               {!flat && drawn && <button type="button" className={css.start} title={t.start3d} aria-label={`${t.start3d}: ${caption ?? name}`} disabled={phase !== 'still'} onClick={() => { void begin() }}><span><AtomsIcon size={16} /></span></button>}
             </>
           )}
@@ -199,7 +199,7 @@ function ReadyFigure(props: ReadyFigureProps): ReactElement {
             </>}
           </div>
           {link === 'lost' && <p className={css.warn}>{t.linkLost}</p>}
-          {failed && link !== 'lost' && !live && <p className={css.warn}>{t.frameFailed(formatCount(index + 1))}</p>}
+          {drawn && trouble !== undefined && <p className={css.warn}>{trouble}</p>}
           {flat && <p className={css.warn}>{t.noWebgl}</p>}
         </div>
         {(actions !== undefined || onOpenInSidebar !== undefined) && (
