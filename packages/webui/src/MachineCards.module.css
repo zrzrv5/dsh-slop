@@ -65,5 +65,7 @@
   .select, .notes { font-size: 16px; }
   .toggle.toggle { height: 44px; }
   .submit { margin-top: 4px; }
-  .foot { min-height: 44px; margin-bottom: -10px; }
+  .foot { min-height: 44px; }
+  /* Cancel alone has no visible edge, so its touch area may use the card's padding. */
+  .answer + .foot:has(.actions > :only-child) { margin-bottom: -10px; }
 }
