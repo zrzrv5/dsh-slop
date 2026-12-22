@@ -1,0 +1,60 @@
+/* One row where it fits, two rows in a narrow pane. The container is the picture area. */
+.timeline {
+  display: grid; grid-template: 'readout transport pace' auto 'track track track' auto / 1fr auto 1fr; align-items: center;
+  width: 100%; max-width: 480px; padding: 4px 12px 2px; border: 1px solid var(--stv-line); border-radius: 18px;
+  background: var(--stv-chrome); box-shadow: var(--stv-shadow); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+}
+.transport { grid-area: transport; display: flex; align-items: center; gap: 2px; }
+.transport button.play { width: 34px; height: 34px; margin: 0 4px; border-radius: 50%; background: var(--stv-accent); color: var(--stv-on-accent); }
+.transport button.play:hover:not(:disabled) { background: var(--stv-accent); color: var(--stv-on-accent); opacity: .86; }
+.readout { grid-area: readout; min-width: 0; font: 11px/15px var(--stv-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.count, .step { display: block; }
+.count { color: var(--stv-text-2); font-size: 12px; }
+.count :is(input, b) { padding: 0; border: 0; border-radius: 4px; background: none; color: var(--stv-text); font: 600 12px/18px var(--stv-mono); text-align: right; }
+.count input { max-width: 9ch; }
+.count input:hover { background: var(--stv-fill-2); }
+.step { overflow: hidden; color: var(--stv-text-2); text-overflow: ellipsis; transition: opacity .12s .12s; }
+.readout[data-waiting] .step { opacity: .4; }
+.pace { grid-area: pace; display: flex; align-items: center; justify-content: flex-end; }
+.pace .loop { position: relative; opacity: .55; }
+.pace .loop[aria-pressed='true'] { background: none; opacity: 1; }
+.pace .loop[aria-pressed='true']::after { content: ''; position: absolute; bottom: 4px; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+.speed { position: relative; display: grid; place-items: center; height: 36px; padding: 0 6px; border-radius: 8px; color: var(--stv-text-2); font: 11px var(--stv-mono); white-space: nowrap; }
+.speed:hover { background: var(--stv-fill); color: var(--stv-text); }
+.speed[data-slow] { color: var(--stv-warn); }
+.speed select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.speed:has(select:focus-visible) { outline: 2px solid var(--stv-focus); }
+
+.track { grid-area: track; display: flex; align-items: center; height: 28px; padding: 0 7px; border-radius: 8px; cursor: pointer; touch-action: none; }
+.track[aria-disabled] { opacity: .5; cursor: default; }
+.rule { position: relative; flex: 1; height: 20px; }
+.rule::before, .loaded, .played { content: ''; position: absolute; top: 7px; height: 4px; border-radius: 2px; }
+.rule::before { left: 0; right: 0; background: var(--stv-fill-2); }
+.loaded { background: light-dark(rgb(38 49 72 / 22%), rgb(255 255 255 / 26%)); }
+.played { left: 0; background: var(--stv-accent); }
+.ticks { position: absolute; left: 0; right: -1px; top: 14px; height: 3px; background: linear-gradient(90deg, light-dark(rgb(38 49 72 / 24%), rgb(255 255 255 / 24%)) 1px, transparent 1px) 0 0 / 10% 100% repeat-x; }
+.ticks[data-major] { height: 5px; background-image: linear-gradient(90deg, light-dark(rgb(38 49 72 / 46%), rgb(255 255 255 / 44%)) 1px, transparent 1px); }
+.mark { position: absolute; top: 1px; width: 2px; height: 16px; margin-left: -1px; border-radius: 1px; background: var(--stv-text-2); box-shadow: 0 0 0 1.5px var(--stv-panel); }
+.thumb { position: absolute; top: 2px; width: 14px; height: 14px; margin-left: -7px; border: 1px solid light-dark(rgb(0 0 0 / 14%), transparent); border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 34%); }
+.track:hover .thumb { transform: scale(1.12); }
+
+@container stv-stage (min-width: 560px) {
+  .timeline { grid-template: 'transport track readout pace' auto / auto minmax(90px, 1fr) auto auto; column-gap: 10px; max-width: 660px; padding: 4px 8px 4px 10px; border-radius: 999px; }
+  .readout { min-width: 76px; text-align: right; }
+}
+@container stv-stage (max-width: 339px) { .pace .loop { display: none; } }
+
+.timeline[data-simple] { grid-template: 'transport track readout' auto / auto minmax(60px, 1fr) auto; column-gap: 8px; max-width: none; padding: 2px 14px 2px 4px; border-radius: 999px; }
+.timeline[data-simple] .step { display: none; }
+.timeline[data-simple] .readout { min-width: 0; }
+
+@media (pointer: coarse) {
+  .transport { gap: 0; }
+  .transport button.play { width: 44px; height: 44px; margin: 0 2px; }
+  .speed { height: 44px; }
+  .speed select, .count input:focus { font-size: 16px; }
+  .readout { display: grid; align-content: center; min-height: 44px; cursor: text; }
+  .track { height: 44px; }
+  .thumb { top: 0; width: 18px; height: 18px; margin-left: -9px; }
+}
+@media (prefers-reduced-motion: reduce) { .step { transition: none; } }

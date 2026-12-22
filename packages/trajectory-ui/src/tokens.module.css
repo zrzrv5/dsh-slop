@@ -1,0 +1,37 @@
+/* DSH's theme with fallbacks, so the viewer also stands alone. Colour is left to the data: controls are neutral. */
+.tokens {
+  color-scheme: light;
+  --stv-bg: var(--dsw-alias-bg-base, light-dark(#ffffff, #151517));
+  --stv-panel: var(--dsw-alias-bg-layer-1, light-dark(#ffffff, #232324));
+  --stv-chrome: color-mix(in srgb, var(--stv-panel) 88%, transparent);
+  --stv-text: var(--dsw-alias-label-primary, light-dark(#0f1115, #f9fafb));
+  /* DSH's tertiary label is too faint for small text on white, and its secondary one too strong on dark. */
+  --stv-text-2: light-dark(var(--dsw-alias-label-secondary, #61666b), var(--dsw-alias-label-tertiary, #adb2b8));
+  --stv-line: var(--dsw-alias-border-l2, light-dark(rgb(0 0 0 / 10%), rgb(255 255 255 / 12%)));
+  --stv-line-soft: var(--dsw-alias-border-l1, light-dark(rgb(0 0 0 / 4%), rgb(255 255 255 / 6%)));
+  --stv-fill: light-dark(rgb(38 49 72 / 5%), rgb(255 255 255 / 7%));
+  --stv-fill-2: light-dark(rgb(38 49 72 / 10%), rgb(255 255 255 / 14%));
+  --stv-accent: var(--dsw-alias-brand-primary, light-dark(#0f1115, #f9fafb));
+  --stv-on-accent: var(--dsw-alias-label-primary-foreground, light-dark(#ffffff, #0f1115));
+  --stv-focus: var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, light-dark(#4176e6, #7aaaff)));
+  --stv-warn: light-dark(#b86a00, #f7ad31);
+  --stv-error: var(--dsw-alias-state-error-primary, light-dark(#ec1313, #f25a5a));
+  --stv-shadow: 0 1px 2px light-dark(rgb(0 0 0 / 4%), rgb(0 0 0 / 30%)), 0 6px 20px light-dark(rgb(15 17 21 / 8%), rgb(0 0 0 / 36%));
+  --stv-sans: var(--dsw-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif);
+  --stv-mono: var(--ds-font-family-code, ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace);
+  --stv-control: 32px;
+  box-sizing: border-box;
+  color: var(--stv-text);
+  font: 13px/20px var(--stv-sans);
+  -webkit-text-size-adjust: 100%;
+}
+.tokens[data-theme='dark'] { color-scheme: dark; }
+/* Resets carry no specificity, so component rules always win. */
+:where(.tokens) *, :where(.tokens) *::before, :where(.tokens) *::after { box-sizing: border-box; }
+:where(.tokens) :where(h2, h3, p, ul, dl, dd, figcaption) { margin: 0; padding: 0; }
+:where(.tokens) :where(ul) { list-style: none; }
+:where(.tokens) :where(button, input, select) { font: inherit; color: inherit; letter-spacing: inherit; }
+:where(.tokens) :where(button) { border: 0; padding: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+:where(.tokens) :where(button:disabled) { cursor: default; }
+:where(.tokens) :where(button, input, select, summary, [tabindex]):focus-visible { outline: 2px solid var(--stv-focus); outline-offset: 1px; }
+@media (pointer: coarse) { .tokens { --stv-control: 44px; } }

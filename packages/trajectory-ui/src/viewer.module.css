@@ -1,0 +1,117 @@
+.viewer { position: relative; width: 100%; height: 100%; min-height: 0; overflow: hidden; background: var(--stv-bg); }
+.workspace { display: flex; width: 100%; height: 100%; }
+.workspace[data-placement='sheet'] { flex-direction: column; }
+.stage { position: relative; flex: 1; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; container: stv-stage / size; }
+.workspace[data-placement='sheet'] > .stage { height: auto; }
+.viewport { position: absolute; inset: 0; }
+.viewport:focus-visible { outline-offset: -3px; border-radius: 6px; }
+.canvas { position: absolute; inset: 0; overflow: hidden; }
+.canvas canvas { display: block; width: 100%; height: 100%; }
+
+/* Floating chrome covers only its own shapes, so the model can be dragged everywhere else. */
+.top, .side, .bottom { position: absolute; display: flex; flex-direction: column; pointer-events: none; }
+.top > *, .side > *, .bottom > * { pointer-events: auto; }
+.top { top: 12px; left: 12px; right: 68px; align-items: flex-start; gap: 8px; }
+.side { top: 12px; right: 12px; align-items: flex-end; gap: 10px; }
+.bottom { bottom: 12px; left: 12px; right: 12px; align-items: center; gap: 8px; }
+
+.info, .tools, .selection, .statusLine > p, .legend button, .gizmo {
+  border: 1px solid var(--stv-line); background: var(--stv-chrome); box-shadow: var(--stv-shadow);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+}
+.info { max-width: min(100%, 460px); padding: 8px 12px; border-radius: 12px; }
+.title { display: flex; align-items: center; min-width: 0; font-size: 13px; font-weight: 600; line-height: 20px; white-space: pre; }
+.title > span:first-of-type { overflow: hidden; text-overflow: ellipsis; }
+.title > span + span { flex: none; }
+.title small { margin-left: 6px; color: var(--stv-text-2); font: 500 11px var(--stv-mono); }
+.link { flex: none; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: var(--dsw-alias-state-success-primary, #22c55e); }
+.link[data-link='lost'] { background: none; box-shadow: inset 0 0 0 2px var(--stv-warn); }
+/* Each separator sits before its item, and the ones that start a line are clipped away. */
+.facts { margin-left: -20px; clip-path: inset(0 0 0 20px); display: flex; flex-wrap: wrap; color: var(--stv-text-2); font: 11px/17px var(--stv-mono); font-variant-numeric: tabular-nums; }
+.facts > span { position: relative; padding-left: 20px; overflow-wrap: anywhere; }
+.facts > span::before { content: '·'; position: absolute; left: 7px; }
+.progress { width: 100%; }
+.info .progress { margin-top: 6px; }
+.progress > div { height: 3px; overflow: hidden; border-radius: 2px; background: var(--stv-fill-2); }
+.progress i { display: block; height: 100%; border-radius: 2px; background: var(--stv-accent); transition: width .12s linear; }
+.progress > span { display: block; margin-top: 4px; color: var(--stv-text-2); font: 11px/16px var(--stv-mono); font-variant-numeric: tabular-nums; }
+.notices { margin-top: 2px; font-size: 12px; line-height: 18px; }
+.notices summary { display: inline-flex; align-items: center; gap: 4px; min-height: 22px; border-radius: 4px; color: var(--stv-text-2); cursor: pointer; list-style: none; }
+.notices summary::-webkit-details-marker { display: none; }
+.notices summary svg:first-child:not(:last-child) { color: var(--stv-warn); }
+.notices summary svg:last-child { transition: transform .16s; }
+.notices[open] summary svg:last-child { transform: rotate(180deg); }
+.notices p { margin-top: 2px; overflow-wrap: anywhere; }
+
+.legend { display: flex; max-width: 100%; gap: 6px; margin: -4px; padding: 4px; overflow-x: auto; scrollbar-width: none; mask: linear-gradient(90deg, transparent, #000 4px calc(100% - 18px), transparent); }
+.legend::after { content: ''; flex: 0 0 8px; }
+.legend::-webkit-scrollbar { display: none; }
+.legend li { flex: none; }
+.legend button { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 8px; border-radius: 999px; box-shadow: none; font-size: 12px; font-weight: 500; }
+.legend i, .selection i { flex: none; width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 14%); }
+.legend button span { color: var(--stv-text-2); font: 11px var(--stv-mono); }
+.legend button[aria-checked='false'] { color: var(--stv-text-2); text-decoration: line-through; }
+.legend button[aria-checked='false'] i { opacity: .3; }
+
+.tools { display: flex; flex-direction: column; gap: 2px; padding: 3px; border-radius: 13px; }
+
+.gizmo { position: relative; width: 66px; height: 66px; border-radius: 50%; box-shadow: none; }
+.gizmo svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.gizmo line { stroke-width: 2; stroke-linecap: round; }
+.gizmo button { position: absolute; top: 50%; left: 50%; display: grid; place-items: center; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: var(--stv-axis); color: #fff; font: 700 9px/1 var(--stv-sans); }
+.gizmo button[data-negative] { width: 10px; height: 10px; margin: -5px 0 0 -5px; }
+.gizmo button:hover { filter: brightness(1.15); }
+.gizmo [data-axis='x'] { --stv-axis: #e5484d; stroke: #e5484d; }
+.gizmo [data-axis='y'] { --stv-axis: #2f9e6b; stroke: #2f9e6b; }
+.gizmo [data-axis='z'] { --stv-axis: #3b7de0; stroke: #3b7de0; }
+
+.marks { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.marks svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.marks line { stroke: var(--stv-text); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.marks span { position: absolute; top: 0; left: 0; }
+.marks span[hidden] { display: none; }
+.marks i { position: absolute; left: 9px; bottom: 9px; display: grid; place-items: center; min-width: 17px; height: 17px; border-radius: 9px; background: var(--stv-accent); color: var(--stv-on-accent); font: 600 10px var(--stv-mono); }
+
+.selection { position: relative; max-width: 100%; padding: 8px 38px 8px 12px; overflow-x: auto; border-radius: 12px; font: 12px/20px var(--stv-mono); font-variant-numeric: tabular-nums; }
+.selection table { border-collapse: collapse; }
+.selection :is(td, th) { padding: 0 0 0 14px; font-weight: 400; text-align: right; white-space: nowrap; }
+.selection .order { padding-left: 0; color: var(--stv-text-2); }
+.selection th { padding-left: 8px; font-weight: 600; text-align: left; }
+.selection th i { display: inline-block; margin-right: 6px; }
+.selection th span { margin-left: 6px; color: var(--stv-text-2); font-weight: 400; }
+.selection small { margin-right: 5px; color: var(--stv-text-2); font-size: 11px; }
+.distance { display: flex; align-items: baseline; gap: 10px; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--stv-line-soft); }
+.distance > span { color: var(--stv-text-2); font: 12px var(--stv-sans); }
+.distance output { font-weight: 600; }
+.selection button.clear { position: absolute; top: 3px; right: 3px; width: 30px; height: 30px; }
+
+.statusLine:empty { display: none; }
+.statusLine { max-width: 100%; }
+.statusLine > p { display: flex; align-items: flex-start; gap: 7px; max-width: 520px; padding: 6px 12px; border-radius: 14px; font-size: 12px; line-height: 18px; }
+.statusLine svg { flex: none; margin-top: 1px; color: var(--stv-warn); }
+.statusLine button { margin-left: 8px; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+
+.message { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 24px; text-align: center; }
+.message > .progress { max-width: 240px; }
+.message h2 { font-size: 15px; font-weight: 600; line-height: 22px; }
+.message p { max-width: 340px; color: var(--stv-text-2); text-wrap: balance; }
+.message code { max-width: 100%; margin-top: 6px; padding: 3px 8px; border-radius: 6px; background: var(--stv-fill); color: var(--stv-text-2); font: 11px/17px var(--stv-mono); overflow-wrap: anywhere; }
+.emblem { margin-bottom: 6px; color: var(--stv-text-2); }
+.emblem[data-error] { color: var(--stv-error); }
+.message button.primary { height: var(--stv-control); margin-top: 12px; padding: 0 16px; border-radius: 8px; background: var(--stv-accent); color: var(--stv-on-accent); font-weight: 500; }
+
+@container stv-stage (max-height: 359px) { .gizmo { display: none; } }
+@container stv-stage (max-height: 299px) { .legend, .notices { display: none; } .bottom { bottom: 8px; } .top, .side { top: 8px; } }
+@media (pointer: coarse) {
+  .top { right: 74px; }
+  /* Too small to press; the controls hold the same views. Drags pass through to the model. */
+  .side > .gizmo { pointer-events: none; }
+  .legend button { height: 36px; }
+  .legend li { position: relative; }
+  .legend button::after { content: ''; position: absolute; inset: -4px 0; }
+  .notices summary { min-height: 44px; }
+  .statusLine button { min-height: 44px; margin-block: -13px; }
+  .selection button.clear { top: 0; right: 0; width: 44px; height: 44px; }
+  .selection { padding-right: 48px; }
+}
+@media (prefers-reduced-motion: reduce) { .progress i, .notices summary svg:last-child { transition: none; } }
