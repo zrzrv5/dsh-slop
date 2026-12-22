@@ -2,7 +2,7 @@ import type { AtomView, ClipPlane, Representation, Topology, TrajectoryHeader, V
 import { useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react'
 import { IconButton, KeyValue, NumberField, Row, Segmented, Select, Switch } from './controls.tsx'
 import { baseName, cellParameters, formatCount } from './format.ts'
-import { usePlayer } from './hooks.ts'
+import { usePlayer, type Fold } from './hooks.ts'
 import { CloseIcon, EyeIcon, EyeOffIcon } from './icons.tsx'
 import type { Messages } from './messages.ts'
 import type { TrajectoryPlayer } from './player.ts'
@@ -21,6 +21,9 @@ export interface InspectorProps {
   readonly view: AtomView | undefined
   /** `sheet` below the picture, `docked` beside it. */
   readonly placement: 'sheet' | 'docked'
+  /** On a folded screen, the panel takes everything beyond the hinge: this many pixels. */
+  readonly fold: Fold | undefined
+  readonly extent: number | undefined
   readonly onChange: (settings: ViewSettings) => void
   readonly onLook: (direction: ViewDirection) => void
   readonly onSelect: (atom: number) => void
@@ -28,7 +31,7 @@ export interface InspectorProps {
 }
 
 export function Inspector(props: InspectorProps): ReactElement {
-  const { t, placement, onClose } = props
+  const { t, placement, onClose, fold, extent } = props
   const root = useRef<HTMLElement>(null), [height, setHeight] = useState<number>()
   const drag = useRef<{ readonly y: number; readonly height: number }>(undefined)
   const limit = (value: number): number => {
@@ -49,9 +52,10 @@ export function Inspector(props: InspectorProps): ReactElement {
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.key === 'Escape') { event.stopPropagation(); onClose() }
   }
-  const sheet = placement === 'sheet'
+  const sheet = placement === 'sheet', gap = fold === undefined ? 0 : fold.end - fold.start
+  const style = fold !== undefined && extent !== undefined ? (sheet ? { height: height ?? extent, marginTop: gap } : { width: extent, marginLeft: gap }) : sheet && height !== undefined ? { height } : undefined
   return (
-    <aside ref={root} className={css.inspector} data-placement={placement} style={sheet && height !== undefined ? { height } : undefined} aria-label={t.controls} onKeyDown={onKeyDown}>
+    <aside ref={root} className={css.inspector} data-placement={placement} style={style} aria-label={t.controls} onKeyDown={onKeyDown}>
       <header {...(sheet ? { onPointerDown, onPointerMove, onPointerUp: onPointerEnd, onPointerCancel: onPointerEnd } : {})}>
         {sheet && <span className={css.handle} aria-hidden="true" />}
         <h2>{t.controls}</h2>

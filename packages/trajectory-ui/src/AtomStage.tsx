@@ -8,6 +8,8 @@ export interface StageHandle {
   readonly view: AtomView
   /** Centre the model in the uncovered area. */
   fit(): void
+  /** Fit again after the layout changed, unless a person placed the camera. */
+  refit(): void
   /** Note that a person placed the camera, so resizing leaves it alone. */
   moved(): void
 }
@@ -112,7 +114,7 @@ export function AtomStage(props: AtomStageProps): ReactElement {
     const observer = new ResizeObserver(resize)
     observer.observe(element)
     const offs = [player.subscribe(draw), view.on('context', state => { read().onContext?.(state) })]
-    stage.current = { view, fit: () => { fit(true) }, moved: () => { untouched = false } }
+    stage.current = { view, fit: () => { fit(true) }, refit: () => { if (untouched) fit(true) }, moved: () => { untouched = false } }
     read().onStage(stage.current)
     return () => {
       pickToken = -1

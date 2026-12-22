@@ -13,7 +13,7 @@
 .top > *, .side > *, .bottom > * { pointer-events: auto; }
 .top { top: 12px; left: 12px; right: 68px; align-items: flex-start; gap: 8px; }
 .side { top: 12px; right: 12px; align-items: flex-end; gap: 10px; }
-.bottom { bottom: 12px; left: 12px; right: 12px; align-items: center; gap: 8px; }
+.bottom { bottom: 12px; left: 12px; right: 12px; align-items: center; gap: 8px; container: stv-bottom / inline-size; }
 
 .info, .tools, .selection, .statusLine > p, .legend button, .gizmo {
   border: 1px solid var(--stv-line); background: var(--stv-chrome); box-shadow: var(--stv-shadow);

@@ -47,3 +47,33 @@ function subscribeTheme(listener: () => void): () => void {
   query?.addEventListener('change', listener)
   return () => { observer.disconnect(); query?.removeEventListener('change', listener) }
 }
+
+/** A hinge across an element: `x` divides left from right, `y` top from bottom. Positions are relative to the element. */
+export interface Fold { readonly axis: 'x' | 'y'; readonly start: number; readonly end: number }
+
+interface FoldableWindow { readonly viewport?: { readonly segments?: readonly DOMRect[] | null } }
+interface FoldableNavigator { readonly devicePosture?: EventTarget }
+
+/** Where the screen is folded, from the Viewport Segments API. Browsers without it report no fold. */
+export function useFold(ref: RefObject<HTMLElement | null>, size: Size | undefined): Fold | undefined {
+  const [fold, setFold] = useState<Fold>()
+  useEffect(() => {
+    const read = (): void => {
+      const [first, second, ...more] = (window as FoldableWindow).viewport?.segments ?? [], box = ref.current?.getBoundingClientRect()
+      let next: Fold | undefined
+      if (first !== undefined && second !== undefined && more.length === 0 && box !== undefined) {
+        const sideways = second.left >= first.right
+        const start = sideways ? first.right - box.left : first.bottom - box.top, end = sideways ? second.left - box.left : second.top - box.top
+        // A strip narrower than this on one side is no place for controls.
+        if (start >= 240 && (sideways ? box.width : box.height) - end >= 200) next = { axis: sideways ? 'x' : 'y', start, end }
+      }
+      setFold(previous => previous?.axis === next?.axis && previous?.start === next?.start && previous?.end === next?.end ? previous : next)
+    }
+    read()
+    const posture = (navigator as FoldableNavigator).devicePosture
+    addEventListener('resize', read)
+    posture?.addEventListener('change', read)
+    return () => { removeEventListener('resize', read); posture?.removeEventListener('change', read) }
+  }, [ref, size])
+  return fold
+}

@@ -4,7 +4,7 @@ import { AtomStage, type StageHandle } from './AtomStage.tsx'
 import { lookOrFlip, rotate, zoom } from './camera.ts'
 import { IconButton } from './controls.tsx'
 import { baseName, formatBytes, formatCell, formatCount, splitName } from './format.ts'
-import { usePlayer, useSize, useTheme } from './hooks.ts'
+import { useFold, usePlayer, useSize, useTheme } from './hooks.ts'
 import { AtomsIcon, ChevronIcon, ControlsIcon, CopyImageIcon, FitIcon, WarningIcon } from './icons.tsx'
 import { copyImage } from './image.ts'
 import { Inspector } from './Inspector.tsx'
@@ -118,7 +118,8 @@ const placementFor = (width: number, height: number): 'sheet' | 'docked' => widt
 
 function Workspace(props: ReadyProps & { readonly player: TrajectoryPlayer }): ReactElement {
   const { client, player, theme, t, machine, createAtomView, measureDistance, initialState, onStateChange, onRetry } = props
-  const root = useRef<HTMLDivElement>(null), size = useSize(root), placement = placementFor(size?.width ?? 420, size?.height ?? 800)
+  const root = useRef<HTMLDivElement>(null), size = useSize(root), fold = useFold(root, size)
+  const placement = fold !== undefined ? (fold.axis === 'x' ? 'docked' : 'sheet') : placementFor(size?.width ?? 420, size?.height ?? 800)
   const stageBox = useRef<HTMLDivElement>(null), top = useRef<HTMLDivElement>(null), bottom = useRef<HTMLDivElement>(null)
   const [stage, setStage] = useState<StageHandle>(), view = stage?.view
   const [settings, setSettings] = useState<ViewSettings>({ ...defaultSettings, ...initialState?.settings })
@@ -130,10 +131,18 @@ function Workspace(props: ReadyProps & { readonly player: TrajectoryPlayer }): R
   const hasTimeline = usePlayer(player, s => s.progress.indexedFrames > 1 || !(s.progress.complete || s.progress.failure !== undefined))
   const background = useBackground(root, theme)
 
+  const foldAt = useRef(fold)
+  useLayoutEffect(() => {
+    if (foldAt.current === fold) return
+    foldAt.current = fold
+    stage?.refit()
+  }, [fold, stage])
   const insets = useCallback((): ViewInsets => {
     const box = stageBox.current?.getBoundingClientRect(), above = top.current?.getBoundingClientRect(), below = bottom.current?.getBoundingClientRect()
     if (box === undefined) return { top: 0, right: 0, bottom: 0, left: 0 }
-    const under = above === undefined ? 0 : Math.max(0, above.bottom - box.top), floor = below === undefined ? 0 : Math.max(0, box.bottom - below.top)
+    const under = above === undefined ? 0 : Math.max(0, above.bottom - box.top), crease = foldAt.current
+    // Half open like a laptop, the model stands above the hinge.
+    const floor = Math.max(below === undefined ? 0 : box.bottom - below.top, crease?.axis === 'y' ? box.height - crease.start : 0, 0)
     // Normally the model sits below the file card. A low, wide stage has more room beside it.
     const left = Math.max(0, ...Array.from(top.current?.children ?? [], card => card.getBoundingClientRect().right - box.left)), right = 88
     const beside = Math.min(box.width - left - right, box.height - floor), beneath = Math.min(box.width, box.height - under - floor)
@@ -220,7 +229,7 @@ function Workspace(props: ReadyProps & { readonly player: TrajectoryPlayer }): R
           </div>
           {view !== undefined && <Gizmo view={view} onLook={look} />}
         </div>
-        <div className={css.bottom} ref={bottom}>
+        <div className={css.bottom} ref={bottom} style={fold?.axis === 'x' && !open && size !== undefined ? { right: size.width - fold.start + 12 } : undefined}>
           <Status player={player} context={context} flat={flat} toast={toast} t={t} onRetry={onRetry} />
           {selection.length > 0 && <SelectionCard player={player} topology={topology} selection={selection} settings={settings} unit={unit} measureDistance={measureDistance} t={t} onClear={() => { setSelection([]) }} />}
           {hasTimeline && <Timeline player={player} sources={header.sources} t={t} />}
@@ -228,7 +237,7 @@ function Workspace(props: ReadyProps & { readonly player: TrajectoryPlayer }): R
       </div>
       {open && (
         <Inspector
-          player={player} header={header} topology={topology} settings={settings} unit={unit} t={t} view={view} placement={placement}
+          player={player} header={header} topology={topology} settings={settings} unit={unit} t={t} view={view} placement={placement} fold={fold} extent={fold === undefined || size === undefined ? undefined : (fold.axis === 'x' ? size.width : size.height) - fold.end}
           onChange={setSettings} onLook={look} onSelect={select} onClose={() => { setInspecting(false) }}
         />
       )}
