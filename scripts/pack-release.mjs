@@ -85,7 +85,7 @@ try {
   await requireFile(join(stageDirectory, 'dist', 'bin.js'), 'launcher executable')
   const rootManifest = join(stageDirectory, 'package.json')
   const bundleEntry = resolveDeployedPackage(rootManifest, '@dsh-slop/bundle/cordis.patch.yml')
-  for (const component of ['runtime', 'machine', 'knowledge', 'queue-plugin', 'queue-webhook']) {
+  for (const component of ['runtime', 'machine', 'knowledge', 'queue-plugin', 'queue-webhook', 'workbench']) {
     resolveDeployedPackage(bundleEntry, `@dsh-slop/${component}`)
     resolveDeployedPackage(bundleEntry, `@dsh-slop/${component}/client`)
     resolveDeployedPackage(bundleEntry, `@dsh-slop/${component}/locale/en.json`)

@@ -124,13 +124,19 @@ const RUNTIME_PACKAGES = new Map([
   ['knowledge', '@dsh-slop/knowledge'],
   ['plugin', '@dsh-slop/plugin'],
   ['ui', '@dsh-slop/ui'],
-  ...['runtime', 'machine', 'queue-plugin', 'queue-webhook', 'web-runtime'].map(name => [name, `@dsh-slop/${name}`] as const),
+  ...['runtime', 'machine', 'queue-plugin', 'queue-webhook', 'web-runtime', 'workbench'].map(name => [name, `@dsh-slop/${name}`] as const),
 ])
 const LEGACY_RUNTIME_PACKAGES = {
   bundle: '@dsh-slop/bundle',
   plugin: '@dsh-slop/plugin',
   ui: '@dsh-slop/ui',
 } as const
+/** Every set of links that an earlier version wrote. */
+const EARLIER_RUNTIME_PACKAGES: readonly Readonly<Record<string, string>>[] = [
+  Object.fromEntries([...RUNTIME_PACKAGES].filter(([name]) => name !== 'workbench')),
+  { ...LEGACY_RUNTIME_PACKAGES, knowledge: '@dsh-slop/knowledge' },
+  LEGACY_RUNTIME_PACKAGES,
+]
 
 interface RuntimeLinkManifest {
   readonly schema: 1
@@ -156,9 +162,8 @@ function matchesRuntimePackages(
 
 function isRuntimeLinkManifest(value: unknown): value is RuntimeLinkManifest {
   if (!isRecord(value) || value.schema !== 1 || value.owner !== 'dsh-slop-launcher' || !isRecord(value.packages)) return false
-  const expected = expectedRuntimeLinkManifest().packages
   const actual = value.packages
-  return matchesRuntimePackages(actual, expected) || matchesRuntimePackages(actual, { ...LEGACY_RUNTIME_PACKAGES, knowledge: '@dsh-slop/knowledge' }) || matchesRuntimePackages(actual, LEGACY_RUNTIME_PACKAGES)
+  return [expectedRuntimeLinkManifest().packages, ...EARLIER_RUNTIME_PACKAGES].some(packages => matchesRuntimePackages(actual, packages))
 }
 
 function isCurrentRuntimeLinkManifest(manifest: RuntimeLinkManifest): boolean {

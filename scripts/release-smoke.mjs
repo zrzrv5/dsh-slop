@@ -48,7 +48,7 @@ try {
     "import { pathToFileURL } from 'node:url'",
     "const root = createRequire(new URL('./package.json', import.meta.url))",
     "const bundle = root.resolve('@dsh-slop/bundle/cordis.patch.yml')",
-    "for (const name of ['runtime', 'machine', 'knowledge', 'queue-plugin', 'queue-webhook']) { await import(pathToFileURL(createRequire(bundle).resolve('@dsh-slop/' + name))); createRequire(bundle).resolve('@dsh-slop/' + name + '/client') }",
+    "for (const name of ['runtime', 'machine', 'knowledge', 'queue-plugin', 'queue-webhook', 'workbench']) { await import(pathToFileURL(createRequire(bundle).resolve('@dsh-slop/' + name))); createRequire(bundle).resolve('@dsh-slop/' + name + '/client') }",
     "const plugin = createRequire(bundle).resolve('@dsh-slop/plugin')",
     "const execution = createRequire(plugin).resolve('@dsh-slop/execution')",
     "await import(pathToFileURL(execution))",

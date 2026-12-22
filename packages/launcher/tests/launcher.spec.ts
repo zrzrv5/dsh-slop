@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, readdir, realpath, stat, symlink, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -21,7 +21,7 @@ describe('product home', () => {
     expect(Object.keys(profile.dependencies).sort()).toEqual(['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@dsh-slop/bundle', '@dsh-slop/web-runtime'].sort())
     expect(profile.dsh.profile.bundles).toEqual(['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@dsh-slop/bundle', '@dsh-slop/web-runtime'])
     await expect(readdir(join(paths.dshHome, '.agent-presets'))).rejects.toMatchObject({ code: 'ENOENT' })
-    for (const name of ['bundle', 'knowledge', 'plugin', 'ui', 'runtime', 'machine', 'queue-plugin', 'queue-webhook', 'web-runtime']) {
+    for (const name of ['bundle', 'knowledge', 'plugin', 'ui', 'runtime', 'machine', 'queue-plugin', 'queue-webhook', 'web-runtime', 'workbench']) {
       const linked = JSON.parse(await readFile(join(paths.profileDir, 'node_modules', '@dsh-slop', name, 'package.json'), 'utf8'))
       expect(linked.name).toBe(`@dsh-slop/${name}`)
     }
@@ -163,7 +163,7 @@ describe('product home', () => {
     const paths = resolveProductPaths(join(root, 'product'), { DSH_HOME: join(root, 'ordinary') })
     await initializeProductHome(paths, { DSH_HOME: join(root, 'ordinary') })
     const scope = join(paths.profileDir, 'node_modules', '@dsh-slop')
-    for (const name of ['knowledge', 'runtime', 'machine', 'queue-plugin', 'queue-webhook', 'web-runtime']) await unlink(join(scope, name))
+    for (const name of ['knowledge', 'runtime', 'machine', 'queue-plugin', 'queue-webhook', 'web-runtime', 'workbench']) await unlink(join(scope, name))
     await writeFile(join(scope, '.dsh-slop-runtime-links.json'), `${JSON.stringify({
       schema: 1,
       owner: 'dsh-slop-launcher',
@@ -179,6 +179,25 @@ describe('product home', () => {
     expect(JSON.parse(await readFile(join(scope, 'knowledge', 'package.json'), 'utf8')).name).toBe('@dsh-slop/knowledge')
     const ownership = JSON.parse(await readFile(join(scope, '.dsh-slop-runtime-links.json'), 'utf8')) as { packages: Record<string, string> }
     expect(ownership.packages.knowledge).toBe('@dsh-slop/knowledge')
+  })
+
+  it('adds the workbench when upgrading the previous runtime manifest', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-slop-launcher-previous-links-'))
+    const paths = resolveProductPaths(join(root, 'product'), { DSH_HOME: join(root, 'ordinary') })
+    await initializeProductHome(paths, { DSH_HOME: join(root, 'ordinary') })
+    const scope = join(paths.profileDir, 'node_modules', '@dsh-slop')
+    const manifest = join(scope, '.dsh-slop-runtime-links.json')
+    await unlink(join(scope, 'workbench'))
+    const current = JSON.parse(await readFile(manifest, 'utf8')) as { packages: Record<string, string> }
+    const { workbench, ...packages } = current.packages
+    expect(workbench).toBe('@dsh-slop/workbench')
+    await writeFile(manifest, JSON.stringify({ ...current, packages }), 'utf8')
+
+    await initializeProductHome(paths, { DSH_HOME: join(root, 'ordinary') })
+
+    expect(JSON.parse(await readFile(join(scope, 'workbench', 'package.json'), 'utf8')).name).toBe('@dsh-slop/workbench')
+    expect(JSON.parse(await readFile(manifest, 'utf8'))).toEqual(current)
+    await rm(root, { recursive: true, force: true })
   })
 
   it('refuses an unowned Knowledge link while upgrading an older runtime manifest', async () => {
