@@ -68,7 +68,7 @@ async function run(paths) {
   const opener = createTrajectoryOpener({ frameCacheBytes: 0 }), start = performance.now(), reader = await opener.open(sources)
   const { topology } = reader.header
   console.log(`${paths.map(path => basename(path)).join(' + ')}: ${mib(size)}, ${topology.atomCount} atoms`)
-  const frame = await reader.frame(0)
+  await reader.frame(0)
   console.log(`  first frame      ${ms(performance.now() - start)}`)
   await new Promise(resolve => {
     const check = ({ complete, failure }) => { if (complete || failure) resolve() }
