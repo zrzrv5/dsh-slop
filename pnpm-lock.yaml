@@ -640,15 +640,24 @@ importers:
       '@deepseek-ai/dsh-host-webserver':
         specifier: 0.3.0-rc.4
         version: 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(supports-color@7.2.0)
+      '@deepseek-ai/dsh-tools':
+        specifier: 0.3.0-rc.4
+        version: 0.3.0-rc.4(a38c08e13890cf2a7acab6e22d54e762)
       '@deepseek-ai/schemastery':
         specifier: 3.20.1
         version: 3.20.1
       '@dsh-slop/runtime-base':
         specifier: workspace:*
         version: link:../runtime-base
+      '@dsh-slop/trajectory':
+        specifier: workspace:*
+        version: link:../trajectory
       '@dsh-slop/workbench-contract':
         specifier: workspace:*
         version: link:../workbench-contract
+      ws:
+        specifier: 8.21.0
+        version: 8.21.0
       zod:
         specifier: 'catalog:'
         version: 4.6.6
@@ -689,6 +698,9 @@ importers:
       '@deepseek-ai/dsh-client-test-runtime':
         specifier: 0.3.0-rc.4
         version: 0.3.0-rc.4(483c0cb94fd52ecbf6e44c7cf1c2aa95)
+      '@deepseek-ai/dsh-client-ui-chat':
+        specifier: 0.3.0-rc.4
+        version: 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
       '@deepseek-ai/dsh-client-ui-conversation':
         specifier: 0.3.0-rc.4
         version: 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
@@ -713,12 +725,21 @@ importers:
       '@deepseek-ai/dsh-session':
         specifier: 0.3.0-rc.4
         version: 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-llm@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-error@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)))
+      '@deepseek-ai/dsh-tool-registry-ptc':
+        specifier: 0.3.0-rc.4
+        version: 0.3.0-rc.4(566b78eae39de6c3179d7497e853c6f9)
+      '@dsh-slop/atom-view':
+        specifier: workspace:*
+        version: link:../atom-view
       '@dsh-slop/execution':
         specifier: workspace:*
         version: link:../execution
       '@dsh-slop/plugin':
         specifier: workspace:*
         version: link:../plugin
+      '@dsh-slop/trajectory-ui':
+        specifier: workspace:*
+        version: link:../trajectory-ui
       '@dsh-slop/ui':
         specifier: workspace:*
         version: link:../webui
@@ -731,6 +752,9 @@ importers:
       '@types/react-dom':
         specifier: 19.3.0
         version: 19.3.0(@types/react@19.3.4)
+      '@types/ws':
+        specifier: 8.18.1
+        version: 8.18.1
       clsx:
         specifier: 2.1.1
         version: 2.1.1

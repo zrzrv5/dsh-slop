@@ -51,6 +51,28 @@
 .state { flex: none; padding: 0 6px; color: var(--dsw-alias-label-tertiary); font-size: 12px; }
 .badge { flex: none; padding-left: 6px; color: var(--dsw-alias-label-tertiary); font: 11px var(--ds-font-family-code); }
 .editor { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+
+/* A structure in Chat. */
+.card { box-sizing: border-box; width: 100%; max-width: 640px; margin: 8px 0 12px; color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 20px; }
+.card *, .cardNotice * { box-sizing: border-box; }
+.card figure { margin: 0; }
+.card button { font: inherit; }
+.card button:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: 1px; }
+.cardSpace { aspect-ratio: 16 / 10; border: .5px solid var(--dsw-alias-border-l3); border-radius: 12px; }
+.cardNotice { border: .5px solid var(--dsw-alias-border-l3); border-radius: 12px; }
+.cardTitle { margin: 0; padding: 10px 16px 0; font-weight: 500; overflow-wrap: anywhere; }
+.cardChanged { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: center; margin: 6px 2px 0; color: var(--dsw-alias-label-secondary); }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(144px, 1fr)); gap: 8px 16px; margin: 10px 0 0; padding: 10px 2px 0; border-top: .5px solid var(--dsw-alias-border-l3); }
+.facts dt { color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 18px; }
+.facts dd { margin: 0; font: 12px/18px var(--ds-font-family-code); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.facts small { display: block; color: var(--dsw-alias-label-secondary); font-size: 11px; }
+.folder { display: flex; gap: 6px; align-items: center; max-width: 100%; margin: 8px 0 0; padding: 4px 6px 4px 2px; color: var(--dsw-alias-label-secondary); background: none; border: 0; border-radius: 6px; }
+/* A long path loses its start, so the folder itself stays readable. */
+.folder > span { overflow: hidden; min-width: 0; direction: rtl; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.card .folder { font: 12px/18px var(--ds-font-family-code); }
+button.folder { cursor: pointer; }
+button.folder:hover { color: var(--dsw-alias-label-primary); background: var(--dsw-alias-interactive-bg-hover); }
+
 .titleIcon { flex: none; }
 .dirty { flex: none; width: 6px; height: 6px; background: var(--dsw-alias-state-warn-primary); border-radius: 50%; }
 
@@ -71,7 +93,7 @@
   /* DSH's rows are made for a mouse. */
   .tree [data-files-entry] > div { min-height: 44px; }
   .tree [data-files-entry] > div > :is(button, span) { min-height: 44px; }
-  .link, .actions button, .choice { min-height: 44px; }
+  .link, .actions button, .choice, button.folder { min-height: 44px; }
   .link { min-width: 44px; }
   /* Safari zooms the page when it focuses smaller text. */
   .editor { --slop-editor-size: 16px; }

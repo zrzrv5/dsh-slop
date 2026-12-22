@@ -1,6 +1,6 @@
 # Architecture
 
-DSH-SLOP is an additive plugin layer over DeepSeek Harness (DSH). It does not replace the harness or add a second conversation, Agent lifecycle, shell, task system or scheduler. The Agent in a normal DSH Chat gets fourteen more tools and a few Skills.
+DSH-SLOP is an additive plugin layer over DeepSeek Harness (DSH). It does not replace the harness or add a second conversation, Agent lifecycle, shell, task system or scheduler. The Agent in a normal DSH Chat gets fifteen more tools and a few Skills.
 
 ```text
 DSH Chat (Standard / Code Agent, native shell, files, jobs, Skills, subagents)
@@ -35,6 +35,7 @@ The three have separate authorities. Queue refers to a Machine by id but does no
 | Machine | `slop_setup_machine`, `slop_machine_list`, `slop_machine_get`, `slop_machine_connect`, `slop_machine_info_set`, `slop_machine_transfer`, `slop_machine_shell` |
 | Knowledge | `slop_knowledge_search`, `slop_knowledge_read`, `slop_knowledge_write` |
 | Queue | `slop_queue_track`, `slop_queue_list`, `slop_queue_get`, `slop_queue_update`; `slop_queue_prepare` only while the webhook is enabled |
+| Workbench | `slop_structure_view`, while Machine is on |
 
 There is no tool for data analysis, Artifacts, general file editing, job submission, cancellation or retry. DSH's own tools do those.
 
@@ -56,7 +57,7 @@ Settings has one **DSH-SLOP** section whose **Behavior** tab holds seven prefere
 | `packages/knowledge` | Markdown store, index, search, writes |
 | `packages/queue`, `queue-plugin`, `queue-webhook` | Ledger, observers, delivery, optional receiver |
 | `packages/plugin`, `webui`, `runtime*`, `web-runtime` | DSH integration, Chat cards, the tabbed DSH-SLOP Settings section, browser access |
-| `packages/workbench`, `workbench-contract` | Machine files, editor and terminal in DSH's sidebar |
+| `packages/workbench`, `workbench-contract` | Machine files, editor, terminal and structure viewer in DSH's sidebar and Chat |
 | `packages/bundle`, `launcher` | The installable bundle and the standalone launcher |
 | `skills/` | Bundled Skills |
 

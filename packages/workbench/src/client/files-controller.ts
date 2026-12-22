@@ -79,6 +79,12 @@ export class FilesController {
     else this.go(root)
   }
 
+  /** Show a folder of any Machine. */
+  show(machineId: string, root: string): void {
+    if (this.state.getSnapshot().machineId === machineId) this.go(root)
+    else this.select(machineId, root)
+  }
+
   /** Start the tree from another folder. */
   go(root: string): void {
     const { failure: _failure, ...state } = this.state.getSnapshot()

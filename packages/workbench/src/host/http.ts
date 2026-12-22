@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { MachineIoError } from '@dsh-slop/workbench-contract'
+import { MachineIoError, type MachineIoErrorCode } from '@dsh-slop/workbench-contract'
 import { admitLocalRequest, HttpAdmissionError, writeJson } from '@dsh-slop/runtime-base/admission'
 import type { z } from 'zod'
 import type { WorkbenchErrorCode, WorkbenchFailure } from '../protocol.ts'
@@ -29,16 +29,17 @@ const STATUS: Readonly<Record<WorkbenchErrorCode, number>> = {
   transport: 502,
 }
 
+/** The code of a Machine failure. `execution` may load its own copy of the contract, so the class is not compared. */
+export function errorCode(error: unknown): MachineIoErrorCode | undefined {
+  return error instanceof MachineIoError || (error instanceof Error && error.name === 'MachineIoError' && 'code' in error) ? (error as MachineIoError).code : undefined
+}
+
 /** Everything the browser learns about a failure. Unexpected errors keep their text on the Host. */
 export function describeFailure(error: unknown): { readonly status: number; readonly body: WorkbenchFailure } | undefined {
   if (error instanceof HttpAdmissionError) return { status: error.status, body: { error: error.message, code: 'request' } }
   if (error instanceof MachineOffError) return { status: STATUS['machine-off'], body: { error: error.message, code: 'machine-off' } }
-  // `execution` may load its own copy of the contract, so the class is not compared.
-  if (error instanceof MachineIoError || (error instanceof Error && error.name === 'MachineIoError' && 'code' in error)) {
-    const code = (error as MachineIoError).code
-    return { status: STATUS[code] ?? 500, body: { error: error.message, code } }
-  }
-  return undefined
+  const code = errorCode(error)
+  return code === undefined ? undefined : { status: STATUS[code] ?? 500, body: { error: (error as Error).message, code } }
 }
 
 /** Read one JSON body of at most `limit` bytes. */

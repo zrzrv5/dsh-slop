@@ -1,5 +1,5 @@
 /** Shapes shared by the Host routes and the browser. Paths travel in JSON bodies only, because a name may hold bytes that no URL can carry. */
-import type { DirectoryPage, FileStat, FileVersion, MachineIoErrorCode, TextFile } from '@dsh-slop/workbench-contract'
+import type { DirectoryPage, FileStat, FileVersion, MachineIoErrorCode, TextFile, TrajectoryHeader, TrajectoryProgress } from '@dsh-slop/workbench-contract'
 
 export const WORKBENCH_PATH = '/dsh-slop/workbench'
 
@@ -7,6 +7,7 @@ export const WORKBENCH_PATH = '/dsh-slop/workbench'
 export interface WorkbenchFeatures {
   readonly files: boolean
   readonly terminal: boolean
+  readonly viewer: boolean
 }
 
 /** Text files larger than this are not opened for editing. */
@@ -42,3 +43,34 @@ export interface WorkbenchOperations {
 
 export type WorkbenchOperation = keyof WorkbenchOperations
 export type FileOperation = Exclude<WorkbenchOperation, 'features' | 'terminal'>
+
+/** One WebSocket per page carries every open trajectory. The nonce travels as its subprotocol. */
+export const TRAJECTORY_PATH = `${WORKBENCH_PATH}/trajectory`
+export const trajectoryProtocol = (nonce: string): string => `dsh-slop.v1.${nonce}`
+
+export type ViewerFailureCode = MachineIoErrorCode | 'machine-off'
+  | 'unreadable' // Recognised as a trajectory, but its contents do not parse.
+  | 'no-frames'
+
+export interface TrajectoryRequest extends Target {
+  readonly parts?: readonly string[]
+  readonly elements?: readonly string[]
+}
+
+/** `id` names a trajectory and `request` one frame of it; the page chooses both and never uses one twice. */
+export type TrajectoryAsk =
+  | { readonly type: 'open'; readonly id: number; readonly trajectory: TrajectoryRequest }
+  | { readonly type: 'frame'; readonly id: number; readonly request: number; readonly index: number }
+  | { readonly type: 'cancel'; readonly id: number; readonly request: number }
+  | { readonly type: 'close'; readonly id: number }
+
+export type TrajectoryNews =
+  | { readonly type: 'opening'; readonly id: number; readonly bytesRead: number; readonly bytesTotal: number }
+  /** Frame 0 follows as `request` 0 and carries the topology. */
+  | { readonly type: 'opened'; readonly id: number; readonly header: Omit<TrajectoryHeader, 'topology'>; readonly progress: TrajectoryProgress; readonly versions: readonly FileVersion[] }
+  | { readonly type: 'progress'; readonly id: number; readonly progress: TrajectoryProgress }
+  /** Without `request` the whole trajectory is gone. */
+  | { readonly type: 'failed'; readonly id: number; readonly request?: number; readonly code: ViewerFailureCode; readonly message: string }
+
+/** A frame message: `id` and `request` as little-endian uint32, then `encodeFrame`. */
+export const FRAME_PREFIX = 8

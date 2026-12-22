@@ -299,6 +299,44 @@ requirements:
       status: pending
       receipts: []
 
+  - id: SLOP-WORKBENCH-STRUCTURES
+    title: Workbench shows structures and trajectories from connected Machines and reports only what it measured
+    owner_package: "@dsh-slop/workbench"
+    status: source-complete
+    implementation:
+      - file: packages/workbench/src/host/trajectory/trajectories.ts
+        symbol: Trajectories
+      - file: packages/workbench/src/host/structure-tool.ts
+        symbol: registerStructureTool
+      - file: packages/workbench/src/client/trajectory/link.ts
+        symbol: HostTrajectory
+    public_contracts:
+      - file: packages/workbench-contract/src/machine-io.ts
+        symbol: MachineFiles
+      - file: packages/workbench/src/structure.ts
+        symbol: StructureCard
+    ui_surfaces:
+      - file: packages/workbench/src/client/trajectory/MachineTrajectory.tsx
+        label: Viewer tab in the right sidebar
+      - file: packages/workbench/src/client/trajectory/StructureFigure.tsx
+        label: Structure card in Chat
+    tests:
+      - file: packages/workbench/tests/trajectory.spec.ts
+        title: holds a session only while it is read, and opens the same version again
+      - file: packages/workbench/tests/trajectory.spec.ts
+        title: measures one frame and keeps file versions from the model
+      - file: packages/workbench/tests/viewer.spec.ts
+        title: says that the file changed instead of mixing two versions
+      - file: packages/workbench/tests/viewer.spec.ts
+        title: goes on reading where a lost Machine connection stopped it
+      - file: packages/workbench/tests/viewer.spec.ts
+        title: shows the numbers of the tool result
+    real_system_evidence:
+      required: true
+      owner: release-engineering
+      status: pending
+      receipts: []
+
   - id: SLOP-PRODUCT-SCOPE
     title: Product composition exposes Machine, Knowledge, and Queue over upstream Standard and Code
     owner_package: "@dsh-slop/bundle"
@@ -326,7 +364,7 @@ requirements:
         label: Knowledge settings and source status
     tests:
       - file: tests/product-composition.spec.ts
-        title: ships no product persona and exposes exactly fourteen SLOP model tools
+        title: ships no product persona and exposes exactly fifteen SLOP model tools
       - file: tests/product-composition.spec.ts
         title: ships generic prompts for onboarding, discovery, project work, and Queue tracking
       - file: tests/cross-component-contract.spec.ts

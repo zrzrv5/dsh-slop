@@ -2,7 +2,7 @@
 
 This package composes the independent Machine and Queue capabilities into DSH.
 
-It registers the exact fourteen model tools documented at the repository root, the `/setupmachine` Chat command, Machine browser remotes, the authority event feed, the protected SSH authentication carrier, transfer-progress relay, and the Queue monitor. Provider account settings remain provider-owned.
+It registers the Machine and Queue model tools listed in [architecture](../../docs/architecture.md#tools), the `/setupmachine` Chat command, Machine browser remotes, the authority event feed, the protected SSH authentication carrier, transfer-progress relay, and the Queue monitor. Provider account settings remain provider-owned.
 
 The plugin uses the current DSH Agent and Chat. Setup submission does not create an Agent or product run. Queue query work uses a fresh short-context DSH child under the exact owning Chat, and Queue delivery resumes or notifies only captured Chat targets.
 

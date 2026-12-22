@@ -52,7 +52,7 @@ describe('product composition contract', () => {
     expect((await text('packages/bundle/package.json'))).not.toContain('@deepseek-ai/dsh-agent-presets')
   })
 
-  it('ships no product persona and exposes exactly fourteen SLOP model tools', async () => {
+  it('ships no product persona and exposes exactly fifteen SLOP model tools', async () => {
     const presetFiles = await readdir(join(root, 'presets'), { recursive: true }).catch(() => [] as string[])
     expect(presetFiles.filter(entry => entry.endsWith('.yml'))).toEqual([])
     const pluginPackage = JSON.parse(await text('packages/plugin/package.json')) as { exports: Record<string, unknown> }
@@ -63,10 +63,11 @@ describe('product composition contract', () => {
       text('packages/plugin/src/machine-tools.ts'),
       text('packages/plugin/src/queue-tools.ts'),
       text('packages/knowledge/src/tools.ts'),
+      text('packages/workbench/src/structure.ts'),
     ])
     const names = sources.flatMap(source => [
       ...source.matchAll(/name: '(slop_[a-z_]+)'/gu),
-      ...source.matchAll(/\bSLOP_[A-Z_]+_TOOL_NAME\s*=\s*'(slop_[a-z_]+)'/gu),
+      ...source.matchAll(/\b(?:SLOP_[A-Z_]+_TOOL_NAME|STRUCTURE_TOOL)\s*=\s*'(slop_[a-z_]+)'/gu),
     ].map(match => match[1]))
     expect([...new Set(names)].sort()).toEqual([
       'slop_machine_connect',
@@ -83,6 +84,7 @@ describe('product composition contract', () => {
       'slop_queue_track',
       'slop_queue_update',
       'slop_setup_machine',
+      'slop_structure_view',
     ].sort())
 
     const knowledgeSources = await Promise.all([
