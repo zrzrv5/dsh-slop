@@ -67,12 +67,13 @@
 .cardSpace { height: var(--stv-figure-height); border: .5px solid var(--dsw-alias-border-l3); border-radius: 12px; }
 .cardText { display: flex; gap: 8px; align-items: flex-start; padding: 6px 2px 0; }
 .cardText > div { flex: 1 1 0; min-width: 0; }
-.cardAction { display: grid; flex: none; place-items: center; width: 32px; height: 32px; padding: 0; color: var(--dsw-alias-label-secondary); background: none; border: 0; border-radius: 8px; cursor: pointer; }
+.cardAction { display: grid; flex: none; place-items: center; width: 36px; height: 36px; padding: 0; color: var(--dsw-alias-label-secondary); background: none; border: 0; border-radius: 8px; cursor: pointer; }
 .cardAction:hover { color: var(--dsw-alias-label-primary); background: var(--dsw-alias-interactive-bg-hover); }
-.counts { display: flex; overflow: hidden; flex-wrap: wrap; height: 18px; color: var(--dsw-alias-label-secondary); font: 12px/18px var(--ds-font-family-code); font-variant-numeric: tabular-nums; }
+.counts { display: flex; overflow: hidden; flex-wrap: wrap; height: 18px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
 .counts > span { white-space: nowrap; }
 .counts > span + span::before { padding: 0 6px; content: '·'; }
-.cardNotice { overflow: auto; min-height: var(--stv-figure-height); border: .5px solid var(--dsw-alias-border-l3); border-radius: 12px; }
+/* As high as a loaded card with its text, so Chat stays in place. */
+.cardNotice { overflow: auto; box-sizing: border-box; min-height: calc(var(--stv-figure-height) + 44px); border: .5px solid var(--dsw-alias-border-l3); border-radius: 12px; }
 .cardTitle { overflow: hidden; margin: 0; padding: 10px 16px 0; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .cardChanged { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: center; margin: 4px 2px 0; color: var(--dsw-alias-label-secondary); }
 /* Good news about a file, above its viewer. */
@@ -100,7 +101,8 @@
   .tree [data-files-entry] > div > :is(button, span) { min-height: 44px; }
   .link, .actions button, .choice { min-height: 44px; }
   .link { min-width: 44px; }
-  .cardAction { width: 44px; height: 44px; margin: -4px 0; }
+  .cardAction { width: 44px; height: 44px; }
+  .cardNotice { min-height: calc(var(--stv-figure-height) + 48px); }
   /* Safari zooms the page when it focuses smaller text. */
   .editor { --slop-editor-size: 16px; }
   .field { height: 44px; font-size: 16px; }
