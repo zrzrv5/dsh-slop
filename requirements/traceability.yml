@@ -280,7 +280,7 @@ requirements:
       - file: docs/internals/architecture.md
         symbol: Public model tools
       - file: README.md
-        symbol: The problem and the solution
+        symbol: Why I built this
       - file: docs/internals/knowledge.md
         symbol: Search and read
     ui_surfaces:

@@ -4,14 +4,20 @@ A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin tha
 
 [中文](README.zh-CN.md) · [Install](INSTALL.md) · [Documentation](docs/README.md) · [Port it to your harness](PROMPT.md)
 
-## The problem and the solution
+## Why I built this
 
-AI agents are pretty good at using HPC, but I've run into a few problems when using them to manage HPC work:
+Agents are already good at writing shell commands and processing data, and I don't want to rebuild any of that. DSH-SLOP only adds what they are missing:
 
-- **Access.** Clusters sit behind VPNs, passwords and 2FA. I want agents to reuse SSH connections without exposing my password to the model, and to work across HPC resources more easily.
-- **Waiting.** Jobs can run for hours. Repeated status checks consume tokens, and it's easy to lose track of a job when a Chat ends.
+| | What's missing | What DSH-SLOP does |
+| --- | --- | --- |
+| **Getting in** | Clusters sit behind VPNs, passwords and 2FA | Machine reuses the connection you signed in to; the model never sees your password |
+| **Waiting** | Jobs run for hours, long after the Chat has ended | Queue tracks the job and tells you when something changes |
+| **Doing it your way** | The Agent doesn't know how your group works | Skills and Knowledge record your procedures and experience |
+| **Seeing the result** | In the end, a person has to judge whether it is right | View files, edit inputs and play trajectories right next to the Chat |
 
-DSH-SLOP aims to help with these problems. (Or stick with `tmux` and `claude rc` if that already works for you.)
+The last one matters most to me. Coding tools are moving from the editor to the chat. The space for looking at files keeps shrinking, and checking mostly means reading diffs. That may be enough for code, but mistakes in a simulation often don't show up in a diff: overlapping atoms, a wrong cell, a structure that has fallen apart. One look at the trajectory reveals them; reading the chat doesn't.
+
+My worry is that the more work checking takes, the less of it people do. So DSH-SLOP doesn't judge your results for you. It just makes it easier to look for yourself.
 
 The plugin adds four components to your existing DSH Chats. It creates no second Agent, shell or conversation; DSH's own tools and your domain Skills still do the actual work.
 
