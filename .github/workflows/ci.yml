@@ -22,7 +22,7 @@ jobs:
           version: 11.19.0
       - uses: actions/setup-node@v5
         with:
-          node-version: 24.11.1
+          node-version: 24.22.3
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Verify source requirement traceability
