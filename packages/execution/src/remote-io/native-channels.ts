@@ -6,6 +6,9 @@ import { SshConnectionError } from '../ssh-broker.ts'
 import { leaseChannel } from './channel-lease.ts'
 import { ChannelRefusedError, type MachineChannels, type SftpChannel, type ShellChannel, type ShellRequest } from './channels.ts'
 
+/** A server confirms a closed terminal only once its shell has ended, which may be never. */
+const CLOSE_GRACE_MS = 1_000
+
 type NativeBroker = Pick<NativeSshBroker, 'leaseReady' | 'renewReadyLease' | 'currentIdentity' | 'reconcileStatus' | 'status' | 'release' | 'openSession'>
 
 /** Sessions on the persistent `ssh2` connection, used on Windows. No local process or terminal. */
@@ -27,8 +30,9 @@ export class NativeChannels implements MachineChannels {
     const { channel, release } = await this.open(machineId, { kind: 'terminal', cols, rows, ...(command === undefined ? {} : { command }) }, signal)
     channel.stderr.resume()
     channel.on('error', () => undefined)
-    let closing = false
+    let closing = false, giveUp = (): void => undefined
     const done = new Promise<{ exitCode: number | null; signal?: string }>((resolve, reject) => {
+      giveUp = () => { resolve({ exitCode: null }) }
       channel.once('exit', (code: number | null, name?: string) => resolve({ exitCode: code, ...(name === undefined || name === null ? {} : { signal: name }) }))
       channel.once('close', () => {
         if (closing) resolve({ exitCode: null })
@@ -47,7 +51,9 @@ export class NativeChannels implements MachineChannels {
         channel.close()
         // The close event waits for unread output, which nobody wants now.
         channel.resume()
+        const timer = setTimeout(giveUp, CLOSE_GRACE_MS)
         await done.catch(() => undefined)
+        clearTimeout(timer)
       },
     }
   }

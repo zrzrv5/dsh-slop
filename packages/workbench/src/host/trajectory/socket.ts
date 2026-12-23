@@ -5,7 +5,7 @@ import { admitLocalRequest, HttpAdmissionError } from '@dsh-slop/runtime-base/ad
 import WebSocket, { WebSocketServer } from 'ws'
 import { z } from 'zod'
 import { FRAME_PREFIX, trajectoryProtocol, type TrajectoryAsk, type TrajectoryNews } from '../../protocol.ts'
-import { path, target } from '../file-routes.ts'
+import { hostPath, path, target } from '../file-routes.ts'
 import type { Admission } from '../http.ts'
 import { isOnMachine } from './place.ts'
 import { describeTrajectoryFailure, interrupted, type Trajectories, type TrajectoryLease } from './trajectories.ts'
@@ -20,12 +20,12 @@ const HEARTBEAT_MS = 30_000
 const EXACT_ATOMS = 20_000
 
 const id = z.number().int().min(1).max(0xffff_ffff)
-const files = { path, parts: z.array(path).max(100).exactOptional(), elements: z.array(z.string().min(1).max(3)).max(200).exactOptional() }
+const filesAt = (path: z.ZodString) => ({ path, parts: z.array(path).max(100).exactOptional(), elements: z.array(z.string().min(1).max(3)).max(200).exactOptional() })
 const snapshot = z.strictObject({ size: z.number().int().min(0), version: z.string().min(1).max(1024).transform(value => value as FileVersion), ends: z.string().max(100).exactOptional() })
 const ask: z.ZodType<TrajectoryAsk> = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('open'), id,
-    trajectory: z.union([z.strictObject({ machineId: target.machineId, ...files }), z.strictObject({ sessionId: z.string().min(1).max(256), ...files })]),
+    trajectory: z.union([z.strictObject({ machineId: target.machineId, ...filesAt(path) }), z.strictObject({ sessionId: z.string().min(1).max(256), ...filesAt(hostPath) })]),
     known: z.array(snapshot).max(3_000).exactOptional(),
   }),
   z.strictObject({ type: z.literal('check'), id }),

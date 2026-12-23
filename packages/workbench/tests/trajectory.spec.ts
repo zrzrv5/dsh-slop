@@ -5,6 +5,7 @@ import { gzipSync } from 'node:zlib'
 import { decodeFrame, MachineIoError, type ByteSource, type Frame } from '@dsh-slop/workbench-contract'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import WebSocket from 'ws'
+import { withSlashes } from '../src/host/host-files.ts'
 import { modelText, viewStructure } from '../src/host/structure-tool.ts'
 import { IdleSource } from '../src/host/trajectory/idle-source.ts'
 import { machinePlace } from '../src/host/trajectory/place.ts'
@@ -277,10 +278,13 @@ describe('the trajectory socket', () => {
     machineOff()
     page.ask({ type: 'frame', id: 1, request: 1, index: 1 })
     await vi.waitFor(() => { expect(page.frames.at(-1)!.frame.step).toBe(100) })
-    for (const [id, sessionId, path] of [[2, 'other', join(root, 'run.dump')], [3, 's', '/etc/hosts']] as const) {
+    for (const [id, sessionId, path] of [[2, 'other', join(root, 'run.dump')], [3, 's', process.execPath]] as const) {
       page.ask({ type: 'open', id, trajectory: { sessionId, path } })
       await vi.waitFor(() => { expect(page.failure(id)).toMatchObject({ code: 'outside-workspace' }) })
     }
+    // A Windows path reaches the workspace check instead of being refused as a request.
+    page.ask({ type: 'open', id: 4, trajectory: { sessionId: 's', path: 'C:\\nowhere\\POSCAR' } })
+    await vi.waitFor(() => { expect(page.failure(4)).toMatchObject({ code: 'not-found' }) })
   })
 
   it('tells the page when the Machine component goes away', async () => {
@@ -332,7 +336,7 @@ describe('slop_structure_view', () => {
     closers.push(async () => { await rm(root, { recursive: true }) })
     await writeFile(join(root, 'POSCAR'), poscar(2))
     const show = await tool(new MemoryFiles(), root), card = await show({ path: 'POSCAR', sessionId: 'other', workspace: '/' })
-    expect(card).toMatchObject({ folder: root, view: { path: join(root, 'POSCAR'), atomCount: 2 } })
+    expect(card).toMatchObject({ folder: withSlashes(root), view: { path: withSlashes(join(root, 'POSCAR')), atomCount: 2 } })
     expect(card.machine).toBeUndefined()
     await expect(show({ path: '../x' })).rejects.toMatchObject({ code: 'not-found' })
     await expect(show({ path: 'POSCAR' }, 'other')).rejects.toThrow('not open')

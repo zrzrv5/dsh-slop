@@ -2,7 +2,7 @@ import { createTrajectoryOpener, type TrajectoryOpener } from '@dsh-slop/traject
 import { MachineIoError, type MachineFiles, type TrajectoryReader } from '@dsh-slop/workbench-contract'
 import { errorCode, MachineOffError } from '../http.ts'
 import type { FileSnapshot, TrajectoryRequest, ViewerFailureCode } from '../../protocol.ts'
-import { HostFiles, OutsideWorkspaceError, type WorkspaceOf } from '../host-files.ts'
+import { HostFiles, OutsideWorkspaceError, withSlashes, type WorkspaceOf } from '../host-files.ts'
 import type { IdleSource } from './idle-source.ts'
 import { isOnMachine, machinePlace, type Place, type PlaceFiles } from './place.ts'
 import { sourcesAt, trajectorySources } from './sources.ts'
@@ -72,7 +72,8 @@ export class Trajectories {
 
   hostFiles(sessionId: string): HostFiles { return new HostFiles(this.services.workspaceOf, sessionId) }
 
-  async open({ elements, ...target }: TrajectoryRequest, { signal, known, onBytes }: OpenOptions): Promise<TrajectoryLease> {
+  async open({ elements, ...asked }: TrajectoryRequest, { signal, known, onBytes }: OpenOptions): Promise<TrajectoryLease> {
+    const target = isOnMachine(asked) ? asked : { ...asked, path: withSlashes(asked.path), ...(asked.parts === undefined ? {} : { parts: asked.parts.map(part => withSlashes(part)) }) }
     const found = await trajectorySources(this.files(target), target, signal)
     const sources = known === undefined ? found : await sourcesAt(found, known)
     const key = JSON.stringify([isOnMachine(target) ? target.machineId : [target.sessionId], target.path, sources.map(({ name }) => name), sources.map(({ version }) => version), elements ?? []])

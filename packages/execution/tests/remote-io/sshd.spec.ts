@@ -124,11 +124,24 @@ describe.skipIf(SSHD === undefined || SFTP_SERVER === undefined).each(['openssh'
     await send(terminal, '\u0003')
     // OpenSSH's escape sequence must reach the shell too.
     await send(terminal, '\r~.\recho END-3\r')
-    await screen.until(/\nEND-3\r\n/u)
+    // Some shells print the prompt first, so only the echoed command is told apart.
+    await screen.until(/(?<!echo )END-3\r\n/u)
     await send(terminal, 'exit 7\r')
     await expect(terminal.done).resolves.toMatchObject({ exitCode: 7 })
     await screen.rest()
     await expect(readFile(join(server.root, 'pwned'))).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
+  it('closes a terminal whose shell does not end', async () => {
+    const { io, connect } = await setup(transport)
+    await connect()
+    const terminal = await io.terminals.open({ machineId: MACHINE, cols: 80, rows: 24 })
+    await send(terminal, "trap '' HUP; echo READY-$((1 + 1)); sleep 8\r")
+    await reader(terminal).until(/READY-2/u)
+    const started = performance.now()
+    await terminal.close()
+    await expect(terminal.done).resolves.toMatchObject({ exitCode: null })
+    expect(performance.now() - started).toBeLessThan(2_500)
   })
 
   it('explains a directory it cannot enter', async () => {

@@ -7,6 +7,8 @@ const PATH_BODY_BYTES = 64 * 1024
 /** JSON escapes a control character as six bytes. */
 const SAVE_BODY_BYTES = MAX_EDIT_BYTES * 6 + PATH_BODY_BYTES
 
+/** A path on the Host, in the spelling of its system. {@link HostFiles} decides what may be read. */
+export const hostPath = z.string().min(1).max(4096).refine(value => !value.includes('\0'))
 export const path = z.string().min(1).max(4096).refine(value => value.startsWith('/') && !value.includes('\0'))
 export const target = { machineId: z.string().min(1).max(128), path }
 const version = z.string().min(1).max(1024).transform(value => value as FileVersion)

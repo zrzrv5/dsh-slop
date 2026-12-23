@@ -129,7 +129,9 @@ describe.skipIf(SSHD === undefined || SFTP_SERVER === undefined)('a server that 
       await forbidLogin()
       await io.terminals.open({ machineId: MACHINE, cwd: server.root, cols: 80, rows: 24 })
       let started = performance.now()
-      await expect(run('echo ran', { timeoutMs: 900 })).rejects.toBeInstanceOf(SessionLimitError)
+      // The deadline can end the wait between two attempts or during one.
+      const late = await run('echo ran', { timeoutMs: 900 }).catch((error: unknown) => error)
+      if (!(late instanceof SessionLimitError)) expect(late).toMatchObject({ timedOut: true })
       expect(performance.now() - started).toBeLessThan(1_500)
       const controller = new AbortController()
       setTimeout(() => { controller.abort(new Error('caller stopped')) }, 500)

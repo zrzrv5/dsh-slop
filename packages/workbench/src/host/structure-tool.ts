@@ -3,14 +3,13 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { Cell, TrajectoryReader } from '@dsh-slop/workbench-contract'
 import { z } from 'zod'
 import { CARD_KEY, STRUCTURE_TOOL, type StructureCard, type StructureView } from '../structure.ts'
-import { path } from './file-routes.ts'
+import { hostPath, path } from './file-routes.ts'
 import type { MachineDirectory } from './connected-machines.ts'
 import { OutsideWorkspaceError } from './host-files.ts'
 import { MachineOffError } from './http.ts'
 import type { Place } from './trajectory/place.ts'
 import { describeTrajectoryFailure, type Trajectories } from './trajectory/trajectories.ts'
 
-const hostPath = z.string().min(1).max(4096).refine(value => !value.includes('\0'))
 const shared = {
   frame: z.number().int().refine(value => value === -1 || value >= 1, 'frame counts from 1; -1 is the last frame').default(1),
   elements: z.array(z.string().min(1).max(3)).max(200).exactOptional(),
@@ -137,7 +136,7 @@ export function registerStructureTool(ctx: Context, services: StructureServices,
       render: (_args, value) => [{ type: 'text', text: modelText(value as unknown as Outcome) }],
       presentationMeta: (_args, value) => (value.ok ? { [CARD_KEY]: (value as { readonly value?: never }).value ?? null } : {}),
     },
-    presentCall: args => ({ card: 'generic', title: `View structure · ${String(args.path ?? '').split('/').at(-1) ?? ''}`, kind: 'read' }),
+    presentCall: args => ({ card: 'generic', title: `View structure · ${String(args.path ?? '').split(args.machineId === undefined ? /[\\/]/u : '/').at(-1) ?? ''}`, kind: 'read' }),
     async execute(args, execution) {
       let outcome: Outcome
       try { outcome = { ok: true, value: await viewStructure(services, args, { sessionId: execution.agent?.session.id, signal: execution.signal }) } } catch (error) {

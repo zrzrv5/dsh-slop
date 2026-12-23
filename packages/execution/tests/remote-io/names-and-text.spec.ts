@@ -74,9 +74,9 @@ describe('pipelined reads', () => {
   })
 })
 
-const shells = ['/bin/sh', '/bin/bash', '/bin/zsh', '/bin/csh', '/bin/tcsh', '/bin/dash', '/usr/bin/fish', '/opt/homebrew/bin/fish'].filter(path => process.platform !== 'win32' && existsSync(path))
+const shells = ['/bin/sh', '/bin/bash', '/bin/zsh', '/bin/csh', '/bin/tcsh', '/bin/dash', '/usr/bin/fish', '/opt/homebrew/bin/fish'].filter(path => process.platform === 'win32' || existsSync(path))
 describe('the start directory command', () => {
-  it.each(shells)('enters hostile names unchanged through %s', async shell => {
+  it.skipIf(process.platform === 'win32').each(shells)('enters hostile names unchanged through %s', async shell => {
     const root = await temporaryRoot()
     try {
       for (const name of ['plain', `it's $(touch pwned) \`id\` "q" !! %s \\n \\\\ ;&|`, 'trailing newline\n\n', '-n', '数据*?~']) {

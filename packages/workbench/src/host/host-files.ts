@@ -15,12 +15,15 @@ export class OutsideWorkspaceError extends Error {
 /** The directory that DSH gives a Session, or nothing when no such Session is open. */
 export type WorkspaceOf = (sessionId: string, signal?: AbortSignal) => Promise<string | undefined>
 
+/** Windows accepts both separators; everything after this point splits paths at `/`. */
+export const withSlashes = (path: string, separator: string = sep): string => separator === '\\' ? path.replaceAll('\\', '/') : path
+
 /** Reads files on the Host, and only those that really lie in the workspace of the Session that asks. */
 export class HostFiles implements PlaceFiles {
   constructor(private readonly workspaceOf: WorkspaceOf, private readonly sessionId: string) {}
 
   /** The absolute path that the Agent means, spelled as the Session spells its workspace. */
-  async absolute(path: string, signal?: AbortSignal): Promise<string> { return isAbsolute(path) ? path : join(await this.workspace(signal), path) }
+  async absolute(path: string, signal?: AbortSignal): Promise<string> { return withSlashes(isAbsolute(path) ? path : join(await this.workspace(signal), path)) }
 
   async list(path: string, { signal }: { readonly signal?: AbortSignal } = {}): Promise<DirectoryPage> {
     return await this.run(path, async () => {

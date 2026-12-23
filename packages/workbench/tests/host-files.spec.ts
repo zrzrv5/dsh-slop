@@ -3,7 +3,7 @@ import { appendFile, mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } 
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { HostFiles } from '../src/host/host-files.ts'
+import { HostFiles, withSlashes } from '../src/host/host-files.ts'
 
 let base: string, work: string, files: HostFiles
 beforeEach(async () => {
@@ -27,7 +27,7 @@ describe('files on the Host', () => {
   it('reads what lies in the workspace, also through links that stay inside', async () => {
     await symlink(join(work, 'run'), join(work, 'latest'))
     expect(await read(files, join(work, 'latest', 'POSCAR'))).toBe('inside')
-    expect(await files.absolute('run/POSCAR')).toBe(join(work, 'run', 'POSCAR'))
+    expect(await files.absolute('run/POSCAR')).toBe(withSlashes(join(work, 'run', 'POSCAR')))
     await symlink(work, join(base, 'alias'))
     expect(await read(new HostFiles(async () => join(base, 'alias'), 's'), join(base, 'alias', 'run', 'POSCAR'))).toBe('inside')
   })
@@ -39,7 +39,7 @@ describe('files on the Host', () => {
     await symlink(join(work, 'folder-link'), join(work, 'link-to-link'))
     const outside = [
       join(base, 'secret'), join(work, '..', 'secret'), `${work}/run/../../secret`, join(base, 'work-other', 'secret'),
-      join(work, 'file-link'), join(work, 'folder-link', 'secret'), join(work, 'run', 'relative-link'), join(work, 'link-to-link', 'secret'), '/etc/hosts',
+      join(work, 'file-link'), join(work, 'folder-link', 'secret'), join(work, 'run', 'relative-link'), join(work, 'link-to-link', 'secret'), process.execPath,
     ]
     for (const path of outside) {
       await expect(files.open(path), path).rejects.toThrow('outside this Session’s workspace')
@@ -49,6 +49,11 @@ describe('files on the Host', () => {
     expect((await files.list(work)).entries.map(({ name }) => name)).toEqual(['run'])
     await expect(new HostFiles(async () => undefined, 'gone').open(join(work, 'run', 'POSCAR'))).rejects.toThrow('not open')
     await expect(new HostFiles(async () => relative(process.cwd(), work), 's').open(join(work, 'run', 'POSCAR'))).rejects.toThrow('no workspace')
+  })
+
+  it('spells Windows paths with slashes, and leaves other names alone', () => {
+    expect(withSlashes('C:\\work\\run\\POSCAR', '\\')).toBe('C:/work/run/POSCAR')
+    expect(withSlashes('/work/a\\b', '/')).toBe('/work/a\\b')
   })
 
   it('follows a Session that moves to another folder', async () => {
@@ -71,6 +76,7 @@ describe('files on the Host', () => {
     expect((await files.stat(path)).version).not.toBe(before)
     await expect(files.open(join(work, 'none'))).rejects.toMatchObject({ code: 'not-found' })
     await expect(files.open(join(work, 'run'))).rejects.toMatchObject({ code: 'not-a-file' })
+    if (process.platform === 'win32') return
     execFileSync('mkfifo', [join(work, 'pipe')])
     await expect(files.open(join(work, 'pipe'))).rejects.toMatchObject({ code: 'not-a-file' })
   })
