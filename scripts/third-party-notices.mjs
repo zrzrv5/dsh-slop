@@ -13,11 +13,17 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const NOTICES = join(root, 'THIRD_PARTY_NOTICES.md')
 
-/** Packages named by a built file: by our client build, or by the comments a bundler leaves. */
-export function bundledIn(code) {
+const STORE = join(root, 'node_modules/.pnpm')
+const manifestOf = async (folder, name) => JSON.parse(await readFile(join(STORE, folder, 'node_modules', name, 'package.json'), 'utf8'))
+
+/**
+ * Packages named by a built file: by our client build, or by the comments a bundler leaves.
+ * pnpm shortens the names of its folders on Windows, so a version comes from the package itself.
+ */
+export async function bundledIn(code, versionIn = async (folder, name) => (await manifestOf(folder, name)).version) {
   const found = new Set()
   for (const [, list] of code.matchAll(/\/\*! Bundled packages: ([^*]+) \*\//gu)) for (const item of list.split(' ')) if (item !== 'none') found.add(item)
-  for (const [, name, version] of code.matchAll(/\/\/#region [^\n]*node_modules\/\.pnpm\/((?:@[^@/+]+\+)?[^@/]+)@([^/_(]+)[^\n]*/gu)) found.add(`${name.replace('+', '/')}@${version}`)
+  for (const [, folder, name] of code.matchAll(/\/\/#region [^\n]*node_modules\/\.pnpm\/([^/\n]+)\/node_modules\/((?:@[^/\n]+\/)?[^/\n]+)\//gu)) found.add(`${name}@${await versionIn(folder, name)}`)
   return found
 }
 
@@ -31,7 +37,7 @@ async function bundledBelow(directory, own) {
         if (!/\.[cm]?js$/u.test(file)) continue
         const code = await readFile(join(directory, name, folder, file), 'utf8')
         if (code.startsWith('window.__ModuleLoader__.load(') && !code.includes('/*! Bundled packages: ')) throw new Error(`${name}/${folder}/${file} does not say what it contains. Build it with scripts/dsh-client-build.ts.`)
-        for (const item of bundledIn(code)) found.add(item)
+        for (const item of await bundledIn(code)) found.add(item)
       }
     }
   }
@@ -40,10 +46,12 @@ async function bundledBelow(directory, own) {
 
 async function licenceOf(item) {
   const at = item.lastIndexOf('@'), name = item.slice(0, at)
-  const store = join(root, 'node_modules/.pnpm'), prefix = item.replace('/', '+')
-  const folder = (await readdir(store)).find(entry => entry === prefix || entry.startsWith(`${prefix}_`) || entry.startsWith(`${prefix}(`))
+  // A folder name starts like its package, but how much of it is left depends on the system.
+  const start = name.replace('/', '+').slice(0, 20)
+  let folder
+  for (const entry of await readdir(STORE)) if (entry.startsWith(start) && (await manifestOf(entry, name).catch(() => undefined))?.version === item.slice(at + 1)) { folder = entry; break }
   if (folder === undefined) throw new Error(`${item} is not installed`)
-  const directory = join(store, folder, 'node_modules', name)
+  const directory = join(STORE, folder, 'node_modules', name)
   const file = (await readdir(directory)).find(entry => /^licen[cs]e(?:\.|$)/iu.test(entry))
   if (file === undefined) throw new Error(`${item} has no licence file`)
   const { license } = JSON.parse(await readFile(join(directory, 'package.json'), 'utf8'))
