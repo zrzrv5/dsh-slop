@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { appendFile, mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, relative } from 'node:path'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { HostFiles, withSlashes } from '../src/host/host-files.ts'
 
@@ -48,7 +48,7 @@ describe('files on the Host', () => {
     for (const folder of [base, '/', join(work, 'folder-link'), join(base, 'work-other')]) await expect(files.list(folder), folder).rejects.toThrow('outside this Session’s workspace')
     expect((await files.list(work)).entries.map(({ name }) => name)).toEqual(['run'])
     await expect(new HostFiles(async () => undefined, 'gone').open(join(work, 'run', 'POSCAR'))).rejects.toThrow('not open')
-    await expect(new HostFiles(async () => relative(process.cwd(), work), 's').open(join(work, 'run', 'POSCAR'))).rejects.toThrow('no workspace')
+    await expect(new HostFiles(async () => 'work', 's').open(join(work, 'run', 'POSCAR'))).rejects.toThrow('no workspace')
   })
 
   it('spells Windows paths with slashes, and leaves other names alone', () => {
