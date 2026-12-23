@@ -4,6 +4,10 @@ A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin tha
 
 [中文](README.zh-CN.md) · [Install](INSTALL.md) · [Documentation](docs/README.md) · [Port it to your harness](PROMPT.md)
 
+<img src="docs/images/story.gif" width="800" alt="Animation: a job fails at night, the agent repairs it, and in the morning a cat opens the result on a folding phone">
+
+[Watch the full film](docs/images/film.mp4) (50 s, no sound). The story and data are made up; the screens show the real interface.
+
 ## Why I built this
 
 **Agents can run the simulation. A person still has to check it, and that should be easy.**

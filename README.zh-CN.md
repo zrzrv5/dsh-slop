@@ -4,6 +4,10 @@
 
 [English](README.md) · [安装](INSTALL.md) · [文档](docs/README.md) · [移植到你的 harness](PROMPT.md)
 
+<img src="docs/images/story.gif" width="800" alt="动画：任务夜里失败，Agent 自己修好，早上猫在折叠屏手机上打开结果">
+
+[看完整动画](docs/images/film.mp4)（50 秒，无声）。故事和数据是虚构的，屏幕里是真实界面。
+
 ## 为什么做这个
 
 **Agent 可以替你跑模拟，但结果还是要人来检查，而检查应该很容易。**
